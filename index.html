@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6e8df" />
+    <title>Squish Rush</title>
+    <!--PLATFORM_SDK-->
+    <style>
+      /* Inline so the first frame paints before the bundle arrives. */
+      html, body { margin: 0; height: 100%; background: #f6e8df; overflow: hidden; }
+      #boot { position: fixed; inset: 0; z-index: 100; background: #f6e8df; display: grid; place-items: center; font: 800 1.4rem system-ui, sans-serif; color: #7a5d6c; }
+      #boot i { display: block; width: 3.5rem; height: 2.6rem; margin: 0 auto 0.6rem; border-radius: 50% 50% 45% 45%; background: #fff6f1; border: 3px solid #d9b9b4; }
+      @media (prefers-reduced-motion: no-preference) { #boot i { animation: boot 0.9s ease-in-out infinite; } }
+      @keyframes boot { 50% { transform: scale(1.12, 0.86) translateY(4px); } }
+    </style>
+  </head>
+  <body>
+    <div id="boot" role="status" aria-live="polite"><div><i></i>Squish Rush</div></div>
+
+    <div id="app" class="app" hidden>
+      <header class="hud">
+        <div class="wallet">
+          <img class="coin-icon" src="assets/coin.webp" alt="" width="40" height="40" />
+          <div>
+            <output id="coins" class="coins" aria-label="Squish coins">0</output>
+            <div class="rate"><span id="rate">0</span>/s</div>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <span id="stars" class="chip stars" hidden></span>
+          <button id="boostBtn" class="chip boost" type="button" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <span>2× for 5 min</span>
+          </button>
+          <span id="boostActive" class="chip boost-on" hidden></span>
+          <button id="hubBtn" class="icon-btn" type="button" aria-label="Play: challenges, ASMR and Lab">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button id="goalsBtn" class="icon-btn" type="button" aria-label="Challenges and goals" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg>
+            <span class="dot" hidden></span>
+          </button>
+          <button id="labBtn" class="icon-btn" type="button" aria-label="Squishy Lab" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M7.5 15h9"/></svg>
+          </button>
+          <button id="collectionBtn" class="icon-btn" type="button" aria-label="Collection">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="3"/><rect x="13" y="3" width="8" height="8" rx="3"/><rect x="3" y="13" width="8" height="8" rx="3"/><rect x="13" y="13" width="8" height="8" rx="3"/></svg>
+            <span class="dot" hidden></span>
+          </button>
+          <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="stage" class="stage" tabindex="0" aria-label="Squishy toy. Tap, hold or drag to squeeze. Space also squeezes.">
+        <div class="shelf" aria-hidden="true"></div>
+        <div id="shadow" class="shadow" aria-hidden="true"></div>
+        <canvas id="gl" aria-hidden="true"></canvas>
+        <canvas id="fx" aria-hidden="true"></canvas>
+        <div class="stage-top">
+          <button id="goal" class="goal" type="button" hidden>
+            <img id="goalArt" alt="" width="44" height="44" />
+            <span class="goal-text"><small>Next squishy</small><b id="goalName"></b><span id="goalDesc"></span></span>
+            <span class="goal-bar"><i id="goalFill"></i></span>
+          </button>
+          <div id="combo" class="combo" aria-hidden="true">
+            <div class="combo-label"><span id="comboText">Combo</span><b id="comboMult"></b></div>
+            <div class="combo-track"><div id="comboFill" class="combo-fill"></div></div>
+          </div>
+          <p id="hint" class="hint"></p>
+        </div>
+        <div id="petWrap" class="pet-wrap" role="button" tabindex="-1" aria-label="Pet" hidden>
+          <img id="pet" class="pet" alt="" />
+          <span id="petAcc" class="pet-acc" data-acc="none" aria-hidden="true"></span>
+        </div>
+        <div id="modeHud" class="mode-hud" hidden>
+          <div class="mode-top"><b id="modeTitle"></b><span id="modeScore" class="mode-score"></span></div>
+          <div class="mode-track"><i id="modeFill"></i></div>
+          <p id="modeSub" class="mode-sub"></p>
+          <button id="modeSkip" class="chip mode-skip" type="button" hidden>Skip practice</button>
+        </div>
+        <div class="plate-wrap"><div id="nameplate" class="nameplate"></div><div id="signature" class="signature"></div><div id="machinesStrip" class="machines-strip" aria-hidden="true"></div></div>
+        <button id="spinBtn" class="spin-btn" type="button" aria-label="Squish Wheel">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="19"/><circle id="spinRing" class="fill" cx="22" cy="22" r="19"/></svg>
+          <span class="spin-icon" aria-hidden="true">✦</span>
+          <b id="spinCount" class="spin-count" hidden>0</b>
+        </button>
+        <button id="golden" class="golden" type="button" aria-label="Golden coin bonus" hidden>
+          <img src="assets/coin.webp" alt="" width="56" height="56" />
+        </button>
+        <div id="asmrBar" class="asmr-bar" hidden>
+          <button id="asmrPrev" class="icon-btn" type="button" aria-label="Previous squishy">‹</button>
+          <button id="asmrNext" class="icon-btn" type="button" aria-label="Next squishy">›</button>
+          <label class="asmr-field">Soft <input id="asmrSoft" type="range" min="0.5" max="1.5" step="0.05" aria-label="Softness" /></label>
+          <button id="asmrBg" class="chip" type="button">Backdrop</button>
+          <button id="asmrSurface" class="chip" type="button">Surface</button>
+          <button id="asmrLight" class="chip" type="button">Light</button>
+          <button id="asmrParticles" class="chip" type="button" aria-pressed="true">Particles</button>
+          <button id="asmrMusic" class="chip" type="button" aria-pressed="false">Music</button>
+          <button id="exitInspect" class="chip exit-inspect" type="button">Done</button>
+        </div>
+      </main>
+
+      <aside class="panel" aria-label="Shop">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-upgrades" aria-controls="list-upgrades" aria-selected="true" type="button">Upgrades</button>
+          <button role="tab" id="tab-machines" aria-controls="list-machines" aria-selected="false" type="button">Machines</button>
+          <button role="tab" id="tab-expand" aria-controls="list-expand" aria-selected="false" type="button" hidden>Expand</button>
+        </div>
+        <div id="buyAmount" class="buy-amount" role="radiogroup" aria-label="Buy amount" hidden>
+          <button type="button" role="radio" aria-checked="true" data-amount="1">×1</button>
+          <button type="button" role="radio" aria-checked="false" data-amount="10">×10</button>
+          <button type="button" role="radio" aria-checked="false" data-amount="max">Max</button>
+        </div>
+        <div id="list-upgrades" class="list" role="tabpanel" aria-labelledby="tab-upgrades"></div>
+        <div id="list-machines" class="list" role="tabpanel" aria-labelledby="tab-machines" hidden></div>
+        <div id="list-expand" class="list expand" role="tabpanel" aria-labelledby="tab-expand" hidden></div>
+      </aside>
+    </div>
+
+    <dialog id="collectionDlg" class="dlg wide" aria-labelledby="collectionTitle">
+      <header><h2 id="collectionTitle">Collection</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <p id="collectionSummary" class="sub"></p>
+      <div id="collectionGrid" class="grid"></div>
+      <h3 class="section-title">Pets</h3>
+      <p id="petSummary" class="sub"></p>
+      <div id="petGrid" class="grid pets"></div>
+    </dialog>
+
+    <dialog id="settingsDlg" class="dlg" aria-labelledby="settingsTitle">
+      <header><h2 id="settingsTitle">Settings</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <label class="row">Music <input id="musicVol" type="range" min="0" max="1" step="0.05" /></label>
+      <label class="row">Sound effects <input id="sfxVol" type="range" min="0" max="1" step="0.05" /></label>
+      <label class="row" id="hapticsRow">Vibration <input id="haptics" type="checkbox" class="switch" /></label>
+      <label class="row">Reduced effects <input id="reduced" type="checkbox" class="switch" /></label>
+      <dl id="stats" class="stats"></dl>
+      <button id="resetBtn" class="btn danger" type="button">Reset all progress</button>
+    </dialog>
+
+    <dialog id="goalsDlg" class="dlg wide" aria-labelledby="goalsTitle">
+      <header><h2 id="goalsTitle">Goals</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <div class="tabs dlg-tabs" role="tablist">
+        <button role="tab" id="gtab-challenges" aria-controls="gpanel-challenges" aria-selected="true" type="button">Challenges</button>
+        <button role="tab" id="gtab-daily" aria-controls="gpanel-daily" aria-selected="false" type="button">Daily</button>
+        <button role="tab" id="gtab-ach" aria-controls="gpanel-ach" aria-selected="false" type="button">Achievements</button>
+        <button role="tab" id="gtab-book" aria-controls="gpanel-book" aria-selected="false" type="button">Book</button>
+      </div>
+      <div id="gpanel-challenges" role="tabpanel" aria-labelledby="gtab-challenges" class="gpanel"></div>
+      <div id="gpanel-daily" role="tabpanel" aria-labelledby="gtab-daily" class="gpanel" hidden></div>
+      <div id="gpanel-ach" role="tabpanel" aria-labelledby="gtab-ach" class="gpanel" hidden></div>
+      <div id="gpanel-book" role="tabpanel" aria-labelledby="gtab-book" class="gpanel" hidden></div>
+    </dialog>
+
+    <dialog id="labDlg" class="dlg wide" aria-labelledby="labTitle">
+      <header><h2 id="labTitle">Squishy Lab</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <p class="sub">Mix up to 3 modifications on any squishy. Purely for feel: no effect on earnings. Unlocks are permanent.</p>
+      <div id="labGrid" class="lab-grid"></div>
+      <h3 class="section-title">Saved mixes</h3>
+      <div id="labPresets" class="lab-presets"></div>
+      <h3 id="labRecipeCount" class="section-title">Recipes</h3>
+      <p class="sub">Some exact 3-mod mixes reveal a named look. Experiment!</p>
+      <ul id="labRecipes" class="daily recipes"></ul>
+    </dialog>
+
+    <dialog id="resultDlg" class="dlg result-dlg" aria-labelledby="resultTitle">
+      <p id="resultName" class="sub center"></p>
+      <div id="resultMedal" class="result-medal" aria-hidden="true"></div>
+      <h2 id="resultTitle"></h2>
+      <p id="resultScore" class="result-score"></p>
+      <p id="resultDetail" class="sub center"></p>
+      <p id="resultNext" class="result-next"></p>
+      <p id="resultReward" class="result-reward"></p>
+      <div class="actions">
+        <button id="resultLevel" class="btn" type="button" hidden>Play next level</button>
+        <button id="resultAgain" class="btn" type="button">Retry</button>
+        <button id="resultAd" class="btn ad" type="button" hidden>▶ Optional ad · Double coins</button>
+        <button id="resultBack" class="btn alt" type="button">Return to squishy</button>
+      </div>
+    </dialog>
+
+    <dialog id="hubDlg" class="dlg" aria-labelledby="hubTitle">
+      <header><h2 id="hubTitle">Play</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <div id="hubList" class="hub-list"></div>
+    </dialog>
+
+    <dialog id="choiceDlg" class="dlg" aria-labelledby="choiceTitle">
+      <header><h2 id="choiceTitle">Bonus reward</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <p id="choiceSub" class="sub">Pick exactly what you get, then watch a short optional ad.</p>
+      <div id="choiceList" class="choice-list"></div>
+    </dialog>
+
+    <dialog id="wheelDlg" class="dlg wheel-dlg" aria-labelledby="wheelTitle">
+      <header><h2 id="wheelTitle">Squish Wheel</h2><button class="icon-btn close" type="button" data-close aria-label="Close">✕</button></header>
+      <div id="wheelHost" class="wheel-host"></div>
+      <p id="wheelResult" class="wheel-result" aria-live="polite"></p>
+      <div class="actions">
+        <button id="wheelSpin" class="btn" type="button">Spin</button>
+        <button id="wheelAd" class="btn ad" type="button" hidden>▶ Bonus reward (optional ad)</button>
+        <button id="wheelSkip" class="btn alt" type="button" hidden>Skip</button>
+      </div>
+      <p id="wheelMeter" class="sub center"></p>
+      <details class="odds"><summary>Odds</summary><p id="wheelOdds"></p></details>
+    </dialog>
+
+    <dialog id="eggDlg" class="dlg egg-dlg" aria-labelledby="eggTitle">
+      <h2 id="eggTitle">Pet egg!</h2>
+      <div id="eggStage" class="egg-stage">
+        <button id="egg" class="egg" type="button" aria-label="Tap the egg to crack it">
+          <svg viewBox="0 0 120 150" aria-hidden="true">
+            <path class="shell" d="M60 6 C 92 6, 114 62, 114 92 C 114 124, 90 144, 60 144 C 30 144, 6 124, 6 92 C 6 62, 28 6, 60 6 Z"/>
+            <path class="spot" d="M34 60 q 8 -6 14 2 q -6 8 -14 -2 Z M78 96 q 9 -5 15 3 q -7 8 -15 -3 Z M52 112 q 6 -4 10 2 q -5 6 -10 -2 Z"/>
+            <path class="crack c1" d="M60 30 l -8 14 l 10 8 l -6 12"/>
+            <path class="crack c2" d="M30 84 l 14 -4 l 6 10 l 12 -6 l 8 8"/>
+            <path class="crack c3" d="M70 70 l 14 8 l -4 12 l 16 6"/>
+          </svg>
+        </button>
+        <div id="eggResult" class="egg-result" hidden></div>
+      </div>
+      <p id="eggHint" class="sub center">Tap the egg 3 times</p>
+      <div id="eggActions" class="actions" hidden>
+        <button id="eggEquip" class="btn" type="button">Take it along</button>
+        <button id="eggKeep" class="btn alt" type="button">Keep current pet</button>
+      </div>
+    </dialog>
+
+    <dialog id="messageDlg" class="dlg" aria-labelledby="msgTitle">
+      <img id="msgArt" class="msg-art" alt="" width="160" height="160" hidden />
+      <h2 id="msgTitle"></h2>
+      <div id="msgBody" class="msg-body"></div>
+      <div id="msgActions" class="actions"></div>
+    </dialog>
+
+    <div id="adBlock" class="ad-block" hidden><div class="spinner" aria-hidden="true"></div><span>Loading ad…</span></div>
+    <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

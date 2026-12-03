@@ -1,0 +1,118 @@
+<title>Playtest Reports: Squish Rush</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column, run tabs as a scrollable chip row, findings as severity-striped cards. */
+:root{--bg:#f7f8fa;--fg:#1b1f24;--muted:#5f6670;--line:#dde1e6;--card:#ffffff;--accent:#2f5bd3;--on-accent:#ffffff;--crit:#c92a2a;--high:#d9480f;--med:#a87900;--low:#2b8a3e;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121417;--fg:#e8eaed;--muted:#9aa1ab;--line:#2a2f36;--card:#1a1d22;--accent:#8aa6ff;--on-accent:#0d1220;--crit:#ff6b6b;--high:#ff922b;--med:#f2c94c;--low:#69db7c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121417;--fg:#e8eaed;--muted:#9aa1ab;--line:#2a2f36;--card:#1a1d22;--accent:#8aa6ff;--on-accent:#0d1220;--crit:#ff6b6b;--high:#ff922b;--med:#f2c94c;--low:#69db7c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--sans)}
+.wrap{max-width:960px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.wrap{padding-block:24px 4px}
+header h1{font-size:22px;line-height:1.25;margin:0 0 4px;text-wrap:balance}header p{margin:0;color:var(--muted)}
+nav.wrap{display:flex;gap:8px;overflow-x:auto;padding-block:14px;border-bottom:1px solid var(--line)}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;font:500 13px var(--mono);white-space:nowrap;cursor:pointer}
+nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+main.wrap{padding-block:8px 64px}
+main section>*{max-width:72ch}main section>table,main section>.tbl,main section>figure{max-width:none}
+h2{font-size:17px;margin:32px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:15px;margin:0 0 6px}
+.meta{font:13px var(--mono);color:var(--muted)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.grade{font:600 12px var(--mono);white-space:nowrap}
+.finding{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:8px;padding:12px 16px;margin:12px 0;max-width:none}
+.finding ul{margin:6px 0 0;padding-left:18px}
+.sev-critical{border-left-color:var(--crit)}.sev-high{border-left-color:var(--high)}.sev-medium{border-left-color:var(--med)}.sev-low{border-left-color:var(--low)}.sev-info{border-left-color:var(--accent)}
+figure{margin:12px 0}figure img{max-width:100%;border-radius:6px;border:1px solid var(--line);display:block}figcaption{font-size:13px;color:var(--muted);margin-top:4px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+code{font:13px var(--mono);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+</style>
+<header class="wrap"><h1>Playtest Reports: Squish Rush</h1><p>One tab per run, newest first.</p></header>
+<nav id="tabs" class="wrap" role="tablist">
+<!-- RUN-TABS:START -->
+<button role="tab" data-run="r-2026-12-02-1826-quick">Dec 2 18:26 · quick</button>
+<!-- RUN-TABS:END -->
+</nav>
+<main id="runs" class="wrap">
+<!-- RUN-SECTIONS:START -->
+<section id="r-2026-12-02-1826-quick" role="tabpanel">
+<h2 style="border:0;margin-top:16px">Playtest: Squish Rush (quick, 2026-12-02 18:26)</h2>
+<p>Target: http://localhost:5176 (test port, fresh save) · Platform: web (TypeScript + WebGL, Vite) · Method: built-in browser pane at 390×844, real DOM pointer events with human timing, pane visible (rAF at 60 fps) · Budget used: ~24 actions, 3 screenshots, ~15 min</p>
+<p>Focus: do players retry challenges; are higher endless levels fair; do signature challenges and expeditions read clearly · Lens weighting: game (engagement and functional QA high, feel high, accessibility low-medium)</p>
+<h2>Executive summary</h2>
+<p>The new challenge systems all work end to end with real input: the signature offer, Toast Rise, the Perfect Rush ladder L1–6 and Bubble Burst L5 and L12, with no console errors. The problem is the retry loop the sprint was meant to create: <b>a competent player never retries</b>. Every run was a first-try Gold (11 of 11), usually by 1.4–2.7× the Gold target, and Perfect Rush's Gold target actually falls from 1,960 at L2 to 1,150 at L6 while the levels get harder. The cause is calibration: levels are scaled from the first-timer level-1 targets by a pessimistic bot, so the difficulty a good player feels never rises above "easy". Fix the medal calibration first; everything else is polish.</p>
+<h2>Scorecard</h2>
+<div class="tbl"><table><tr><th>Area</th><th>Grade</th><th>Why (evidence)</th></tr><tr><td>Functionality</td><td>Good</td><td>All challenge paths ran with real input; 0 console errors on the clean page</td></tr><tr><td>Usability</td><td>Good</td><td>Clear HUD cues (READY/WAIT, modifier list, stepper); signature offer comes very early (U2)</td></tr><tr><td>Visual polish</td><td>Good</td><td>Results and offer dialogs are clean at 390×844</td></tr><tr><td>Responsiveness</td><td>Not tested</td><td>No input-latency measurement in quick mode</td></tr><tr><td>Engagement</td><td>Poor (for the focus)</td><td>11/11 first-try Golds → no retries, no near-miss moments (F1, F2)</td></tr><tr><td>Accessibility</td><td>Not tested</td><td>Decoy cross mark seen in the previous session only</td></tr><tr><td>Overall experience</td><td>Fair</td><td>Content is there; challenge tension isn't</td></tr></table></div>
+<h2>Coverage</h2>
+<ul>
+<li>Tested (confirmed, real input): onboarding → Toastie by perfects (8 s); signature offer in the unlock dialog; Toast Rise signature run (READY/WAIT cue, early taps); Perfect Rush L1 (with practice) through L6; Bubble Burst L5 and L12 (decoy, golden, split, tiny bubbles); results screen copy; Retry button presence.</li>
+<li>Inferred only: Stretch Master and Sprint endless levels (checked with scripted events earlier this session, not with human timing in this run); expedition flow (fully exercised earlier this session with scripted events).</li>
+<li>Not tested: input latency/feel numbers; Silver-after-3-tries unlock in the UI (never reached Silver-only, since every run was Gold); keyboard-only play.</li>
+<li><b>Dev hook disclosed:</b> Bubble Burst L5 and L12 were unlocked by writing best scores into <code>__squish.state.ch</code> (an existing dev global); the runs themselves used real input.</li>
+<li><b>Instrument error, not a bug:</b> my first Bubble Burst run popped only 5 of 50 taps because my driver sent stage-relative coordinates as page coordinates. After the fix, 48 of 55 taps popped. It isn't reported as a game bug.</li>
+<li>Capability: functional QA full; engagement full (scores and outcomes); feel partial (screenshots, no latency); accessibility none.</li>
+</ul>
+<h2>Critical bugs</h2>
+<article class="finding sev-high"><h3>B1 · Medal targets don't track difficulty; Gold targets fall on harder levels — Confirmed bug · Severity High · Confidence High</h3>
+<ul>
+<li><b>What happens:</b> for Perfect Rush, the Gold target goes 1,500 (L1), 1,960 (L2), 1,700 (L3), 1,240 (L4), 1,450 (L5), 1,150 (L6). A human-timed player (release 0.12–0.48 s after the charge) scored 2,050, 2,099, 3,608, 2,030, 3,920 and 1,619: every level was a first-try Gold. In Bubble Burst, L5 scored 15.2K against a 12K Gold and L12 scored 74.8K against 30K.</li>
+<li><b>Expected:</b> later levels need a better performance; Gold should take a few tries for a good player (the roadmap's "Gold ≈ 90% of a good run").</li>
+<li><b>Repro:</b> fresh save → earn Toastie → Goals → Perfect Rush → play each level with consistent ~0.3 s releases (reproduced on 6/6 levels, then 2 Bubble Burst levels).</li>
+<li><b>Likely cause (white-box):</b> <code>src/levels.ts:343</code> <code>calibrate()</code> scales the playtested *first-timer* level-1 targets by <code>botMean(level)/botMean(1)</code>. The bot is much worse than a competent human at the very things the modifiers change (<code>src/levels.ts:242</code> success <code>0.93·√window − 0.9·jitter</code>; <code>:252</code> rise jitter), so its score drops on harder levels and drags the targets down. Meanwhile, level points (+15%/level) and quadratic streak multipliers inflate a good human's score.</li>
+</ul>
+</article>
+<h2>UX and design problems</h2>
+<article class="finding sev-medium"><h3>U1 · After a Gold with nothing left to chase, "Retry" is still the primary button — Usability issue · Impact M · Effort S</h3>
+<ul>
+<li><b>Observation:</b> the Toast Rise result shows "Gold medal!", a red "Gold!" line, then a pink primary <b>Retry</b> next to <b>Return to squishy</b> (<code>shot-02-signature-gold.jpg</code>). The same happens on level Golds, where the next level is already open.</li>
+<li><b>Why it hurts:</b> the big button invites repeating a solved run instead of the natural next step (the next level, or back to the toy). The "Gold!" line repeats the title.</li>
+<li><b>Suggestion:</b> after a Gold, make the primary button "Play level N+1" (or "Back to squishy" for signature runs) and keep Retry secondary. Replace the redundant "Gold!" with the next goal ("Level 7 is open: unsteady shake").</li>
+</ul>
+</article>
+<article class="finding sev-medium"><h3>U2 · The first challenge invite arrives 8 seconds into the game — Design critique · Impact M · Effort S</h3>
+<ul>
+<li><b>Observation:</b> three perfect holds earn Toastie at 0:08, and the unlock dialog's pink primary button is "Signature challenge" ("Clear it for the Pastel look", <code>shot-01-signature-offer.jpg</code>) before the player has seen coins grow, a menu or the word "challenge".</li>
+<li><b>Why it hurts:</b> it splits the very first session between learning the core squeeze and a mode with its own rules; "Pastel look" means nothing yet.</li>
+<li><b>Suggestion:</b> for the first earned squishy, keep "Squeeze it!" as the primary button and surface Toast Rise later (e.g. from the return goal or the first time the Goals tab opens). Keep the offer for later unlocks.</li>
+</ul>
+</article>
+<article class="finding sev-medium"><h3>U3 · Signature runs pay a large share of the next squishy very early — Design critique · Impact M · Effort S</h3>
+<ul>
+<li><b>Observation:</b> the first Toast Rise Gold at 0:47 paid <b>+1.00K coins</b> plus the Pastel look and a spin, when the next squishy (Dumpling) costs 4.00K: a quarter of the next purchase, at a point where coins are 167.</li>
+<li><b>Why it hurts:</b> with B1 making Gold easy, signature runs become a dominant early coin source and skip the first purchase beats.</li>
+<li><b>Suggestion:</b> cap signature coin rewards at the Bronze rate (<code>src/economy.ts:167</code>, medal index) or pay Pastel + spin only.</li>
+</ul>
+</article>
+<h2>Feel and enjoyability</h2>
+<ul>
+<li><b>Time to first meaningful interaction:</b> under 1 s (first tap). First perfect release within ~2 s of the hold hint, and Toastie at 8 s. The opening is quick and clear.</li>
+<li><b>Challenge tension:</b> there are no near-misses. No result screen showed "You were N% from…"; every one showed "Gold!". The streak multiplier means a steady player snowballs, so 30 s runs end far above the targets. The ladder from L1 to L6 took about 3.5 minutes of play with zero retries: momentum without stakes. This is where an engaged player would get bored; a first-timer may still find L1 hard, which is what the playtested L1 targets were tuned for.</li>
+<li><b>Readability:</b> Perfect Rise's READY/WAIT marker and HUD line were followed without hesitation, the modifier list on the Goals card and HUD tells you what changed, and decoys were mostly avoided (6 of 64 bubbles at L5, 0 at L12).</li>
+</ul>
+<h2>Highest-impact improvements</h2>
+<div class="tbl"><table><tr><th>#</th><th>Change</th><th>Why</th><th>Impact</th><th>Effort</th><th>Refs</th></tr><tr><td>1</td><td>Recalibrate medals: from level 2 on, take each level's targets from a <b>stronger bot's absolute score</b> (Bronze ≈ 50%, Silver ≈ 75%, Gold ≈ 90–95% of a good run) and never let a target drop below the previous level's</td><td>Restores retries and makes "harder" levels read as harder</td><td>High</td><td>M</td><td>B1</td></tr><tr><td>2 ★</td><td>Make the targets nondecreasing level to level (<code>max(previous, calibrated)</code>) as a stopgap</td><td>Removes the visible "Gold went down" oddity in minutes</td><td>Med</td><td>S</td><td>B1</td></tr><tr><td>3 ★</td><td>After Gold, primary button = "Play level N+1"; drop the duplicate "Gold!" line</td><td>Turns the result into forward momentum</td><td>Med</td><td>S</td><td>U1</td></tr><tr><td>4 ★</td><td>Cap signature-run coins at the Bronze rate</td><td>Keeps the early economy intact</td><td>Med</td><td>S</td><td>U3</td></tr><tr><td>5</td><td>Delay the first signature offer until after the first purchase or the first Goals visit</td><td>Protects the first-session learning curve</td><td>Med</td><td>S</td><td>U2</td></tr></table></div>
+<h2>Hypotheses to validate</h2>
+<ul>
+<li>H1: a real first-time player on L1 (not this steady scripted player) lands around Bronze/Silver, so L1 tuning is right and only L2+ is off. Confirm with a human playtest or a "novice" bot (0.3–0.7 s releases, 20% early taps).</li>
+<li>H2: Stretch Master and Sprint endless levels have the same calibration gap. Confirm by running the same human-timed driver on them.</li>
+</ul>
+<h2>Confidence and limitations</h2>
+<p>Scores come from a scripted human model with consistent reaction times (stated above), driving the real input path at 60 fps; actual players vary more. B1's root cause comes from reading source (white-box) after the black-box runs. Feel and latency were not measured.</p>
+<h2>Open issues</h2>
+<div class="tbl"><table><tr><th>ID</th><th>Title</th><th>Type</th><th>Severity</th></tr><tr><td>B1</td><td>Medal targets don't track difficulty; Gold falls on harder levels</td><td>Confirmed bug</td><td>High</td></tr><tr><td>U1</td><td>Retry stays primary after a Gold</td><td>Usability issue</td><td>Medium</td></tr><tr><td>U2</td><td>First challenge invite at 8 s</td><td>Design critique</td><td>Medium</td></tr><tr><td>U3</td><td>Signature runs pay 25% of the next squishy early</td><td>Design critique</td><td>Medium</td></tr><tr><td>H1</td><td>L1 tuning right for novices</td><td>Hypothesis</td><td>—</td></tr><tr><td>H2</td><td>Same gap in Stretch Master / Sprint</td><td>Hypothesis</td><td>—</td></tr></table></div><h2>Screenshots</h2><div class="shots"><figure><img src="2026-12-02-1826-quick/shot-01-signature-offer.jpg" alt="Toastie unlock at 0:08 offering the signature challenge"><figcaption>Toastie unlock at 0:08 offering the signature challenge</figcaption></figure><figure><img src="2026-12-02-1826-quick/shot-02-signature-gold.jpg" alt="Toast Rise first-try Gold: Retry stays primary"><figcaption>Toast Rise first-try Gold: Retry stays primary</figcaption></figure></div>
+
+</section>
+<!-- RUN-SECTIONS:END -->
+</main>
+<script>
+const tabs=[...document.querySelectorAll('#tabs button')],secs=[...document.querySelectorAll('#runs > section')];
+function show(id){tabs.forEach(t=>t.setAttribute('aria-selected',String(t.dataset.run===id)));secs.forEach(s=>s.hidden=s.id!==id);try{localStorage.setItem('pt-tab',id)}catch(e){}}
+tabs.forEach(t=>t.onclick=()=>show(t.dataset.run));
+let saved=null;try{saved=localStorage.getItem('pt-tab')}catch(e){}
+if(tabs.length)show(secs.some(s=>s.id===saved)?saved:tabs[0].dataset.run);
+</script>
