@@ -3,117 +3,163 @@ import type { AudioEngine } from "./audio.ts";
 import { PET_BY_ID, RARITIES, RARITY_ORDER, WHEEL, type PetId, type Rarity } from "./data.ts";
 import { sliceAngles } from "./economy.ts";
 
-const SVG = "http://www.w3.org/2000/svg";
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const mod360 = (a: number) => ((a % 360) + 360) % 360;
 
-function arc(cx: number, cy: number, r: number, a0: number, a1: number): string {
-  const p = (a: number) => {
-    const rad = ((a - 90) * Math.PI) / 180;
-    return `${cx + r * Math.cos(rad)} ${cy + r * Math.sin(rad)}`;
-  };
-  return `M ${cx} ${cy} L ${p(a0)} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)} Z`;
+const INK = "#4a2340";
+/** Disc radius; the rim is drawn outside it. */
+const R = 126;
+const TURNS = 4;
+/** Degrees kept clear of both edges of a slice, the same for every prize: no staged near misses. */
+const EDGE = 6;
+/** The pointer rides up on a peg over this many degrees and snaps back as the next slice starts. */
+const PEG_REACH = 5;
+const PEG_PUSH = 24;
+
+const at = (deg: number, r: number) => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
+};
+const wedge = (a0: number, a1: number) => `M0 0L${at(a0, R)}A${R} ${R} 0 0 1 ${at(a1, R)}Z`;
+
+function layer(cls: string, body: string): string {
+  return `<svg class="${cls}" viewBox="-160 -172 320 366" aria-hidden="true">${body}</svg>`;
 }
 
 export class WheelView {
-  private rotor: SVGGElement;
+  private rotor: SVGSVGElement;
+  private pointer: SVGGElement;
   private angle = 0;
-  spinning = false;
+  private slices = sliceAngles();
+  private skipNow: (() => void) | null = null;
 
-  constructor(host: HTMLElement, private audio: AudioEngine) {
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", "0 0 300 300");
-    svg.setAttribute("class", "wheel-svg");
-    svg.setAttribute("aria-hidden", "true");
-    this.rotor = document.createElementNS(SVG, "g");
-    this.rotor.setAttribute("class", "wheel-rotor");
-    for (const { start, end, slice } of sliceAngles()) {
-      const path = document.createElementNS(SVG, "path");
-      path.setAttribute("d", arc(150, 150, 140, start, end));
-      path.setAttribute("fill", slice.color);
-      path.setAttribute("stroke", "#fffaf6");
-      path.setAttribute("stroke-width", "3");
-      path.dataset.slice = slice.id;
-      this.rotor.append(path);
-      const mid = (start + end) / 2;
-      const label = document.createElementNS(SVG, "text");
-      label.setAttribute("x", "150");
-      label.setAttribute("y", "40");
-      label.setAttribute("transform", `rotate(${mid} 150 150) rotate(90 150 40)`);
-      label.setAttribute("text-anchor", "start");
-      label.setAttribute("dominant-baseline", "middle");
-      label.setAttribute("class", "wheel-label");
-      label.textContent = slice.label;
-      const span = end - start;
-      label.setAttribute("font-size", span < 20 ? "10" : "12.5");
-      this.rotor.append(label);
-    }
-    const rim = document.createElementNS(SVG, "circle");
-    rim.setAttribute("cx", "150"); rim.setAttribute("cy", "150"); rim.setAttribute("r", "141");
-    rim.setAttribute("fill", "none"); rim.setAttribute("stroke", "#4b3a46"); rim.setAttribute("stroke-width", "4");
-    const hub = document.createElementNS(SVG, "circle");
-    hub.setAttribute("cx", "150"); hub.setAttribute("cy", "150"); hub.setAttribute("r", "22");
-    hub.setAttribute("fill", "#fffaf6"); hub.setAttribute("stroke", "#4b3a46"); hub.setAttribute("stroke-width", "4");
-    const pointer = document.createElementNS(SVG, "path");
-    pointer.setAttribute("d", "M 150 26 L 136 0 L 164 0 Z");
-    pointer.setAttribute("fill", "#ef7f9c");
-    pointer.setAttribute("stroke", "#4b3a46");
-    pointer.setAttribute("stroke-width", "3");
-    pointer.setAttribute("stroke-linejoin", "round");
-    pointer.setAttribute("class", "wheel-pointer");
-    svg.append(this.rotor, rim, hub, pointer);
-    host.replaceChildren(svg);
+  get spinning(): boolean { return this.skipNow !== null; }
+
+  constructor(private host: HTMLElement, private audio: AudioEngine) {
+    const total = WHEEL.reduce((n, w) => n + w.weight, 0);
+    const wedges = this.slices.map(({ start, end, slice }) => {
+      const size = end - start < 30 ? 32 : 42;
+      return `<g class="slice" data-slice="${slice.id}">
+        <path d="${wedge(start, end)}" fill="${slice.color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+        <g transform="rotate(${(start + end) / 2})">
+          <g class="prize"><image href="assets/${slice.icon}.webp" x="${-size / 2}" y="${-(size < 40 ? 96 : 92) - size / 2}" width="${size}" height="${size}"/></g>
+          <text y="${size < 40 ? -60 : -54}" text-anchor="middle">${Math.round((slice.weight / total) * 100)}%</text>
+        </g></g>`;
+    }).join("");
+    const pegs = this.slices.map(({ start }) => {
+      const [x, y] = at(start, R - 6).split(" ");
+      return `<circle cx="${x}" cy="${y}" r="5" fill="#fff8ee" stroke="${INK}" stroke-width="2.5"/>`;
+    }).join("");
+    const bulbs = Array.from({ length: 16 }, (_, i) => {
+      const [x, y] = at((i + 0.5) * 22.5, 139).split(" ");
+      return `<circle class="bulb" cx="${x}" cy="${y}" r="4.5"/>`;
+    }).join("");
+    host.innerHTML =
+      // Stand, then the rim: a thick ring with a darker underside.
+      layer("wheel-back", `
+        <ellipse cx="0" cy="184" rx="104" ry="8" fill="${INK}" opacity="0.16"/>
+        <path d="M-58 112L-92 178H92L58 112Z" fill="#8f5fd7" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M-84 163L-92 178H92L84 163Z" fill="#6a40ad" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+        <circle cy="7" r="151" fill="#b8740c" stroke="${INK}" stroke-width="4"/>
+        <circle r="151" fill="#ffc629" stroke="${INK}" stroke-width="4"/>
+        <path d="M${at(290, 145.5)}A145.5 145.5 0 0 1 ${at(350, 145.5)}" fill="none" stroke="#fff0b8" stroke-width="4" stroke-linecap="round"/>
+        ${bulbs}<circle r="${R + 2}" fill="${INK}"/>`)
+      + layer("wheel-rotor", wedges + pegs)
+      // Fixed light: the rim's shadow on the disc, a hub, and the pointer on its spring.
+      + layer("wheel-front", `
+        <path d="M${at(270, R)}A${R} ${R} 0 0 1 ${at(90, R)}A${R} ${R - 11} 0 0 0 ${at(270, R)}Z" fill="${INK}" opacity="0.2"/>
+        <circle cy="4" r="27" fill="${INK}" opacity="0.25"/>
+        <circle r="26" fill="#fff8ee" stroke="${INK}" stroke-width="4"/>
+        <path d="M-22 7A23 23 0 0 0 22 7A26 26 0 0 1 -22 7Z" fill="#e6cfbd"/>
+        <image href="assets/ui_paw.webp" x="-16" y="-17" width="32" height="32"/>
+        <g class="wheel-pointer">
+          <path d="M-15 -152Q-15 -168 0 -168Q15 -168 15 -152Q13 -134 0 -113Q-13 -134 -15 -152Z" fill="#e2475f" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M3 -166Q15 -165 13 -150Q11 -135 2 -121Q7 -142 3 -166Z" fill="#b22d49"/>
+          <circle cy="-151" r="5.5" fill="#fff8ee" stroke="${INK}" stroke-width="3"/>
+        </g>`);
+    this.rotor = host.querySelector(".wheel-rotor")!;
+    this.pointer = host.querySelector(".wheel-pointer")!;
   }
 
-  /** Spins so slice `index` stops under the pointer. Strong ease-out; ticks on each slice boundary. */
-  private skipRequested = false;
+  /** Finish the spin right away. */
+  skip(): void { this.skipNow?.(); }
 
-  /** Jump to the result (offered after the first few spins). */
-  skip(): void {
-    this.skipRequested = true;
+  /** Clears the last win. */
+  reset(): void {
+    this.host.classList.remove("won");
+    this.host.querySelector(".slice.win")?.classList.remove("win");
   }
 
+  /** The prize picture on the winning slice (the reward card grows out of it). */
+  get winIcon(): Element | null { return this.host.querySelector(".slice.win image"); }
+
+  /** Spins so slice `index` stops under the pointer. Each slice edge clicks and flicks the pointer. */
   animateTo(index: number, ms: number): Promise<void> {
-    const slices = sliceAngles();
-    const { start, end } = slices[index];
-    const width = end - start;
-    const landing = start + width * (0.2 + Math.random() * 0.6);
-    const current = ((this.angle % 360) + 360) % 360;
-    const target = this.angle + (360 - current) + 360 * 5 + (360 - landing);
-    const from = this.angle;
-    const duration = reduceMotion() ? Math.min(ms, 1000) : ms;
-    this.skipRequested = false;
-    const t0 = performance.now();
-    let lastSlice = -1;
-    this.spinning = true;
-    this.rotor.querySelectorAll(".win").forEach((p) => p.classList.remove("win"));
+    const { start, end } = this.slices[index];
+    const landing = start + EDGE + Math.random() * (end - start - 2 * EDGE);
+    const calm = reduceMotion();
+    let from = this.angle;
+    let target = from + 360 * (calm ? 1 : TURNS) + mod360(-landing - from);
+    let duration = calm ? 900 : ms;
+    let t0 = performance.now();
+    let last = t0;
+    let flick = 0, flickV = 0; // pointer deflection (degrees) and its speed
+    this.reset();
     this.audio.whoosh();
     return new Promise((resolve) => {
+      let done = false;
+      this.skipNow = () => {
+        from = this.angle;
+        target = from + mod360(target - from);
+        duration = 220;
+        t0 = performance.now();
+      };
       const frame = (now: number) => {
-        const t = this.skipRequested ? 1 : Math.min(1, (now - t0) / duration);
-        const eased = 1 - (1 - t) ** 4; // quartic ease-out: fast start, long satisfying settle
-        this.angle = from + (target - from) * eased;
+        const dt = Math.min(0.032, Math.max(0, now - last) / 1000);
+        last = now;
+        const t = Math.min(1, Math.max(0, now - t0) / duration);
+        const prev = this.angle;
+        this.angle = from + (target - from) * (1 - (1 - t) ** 3);
         this.rotor.style.transform = `rotate(${this.angle}deg)`;
-        const under = (360 - (((this.angle % 360) + 360) % 360)) % 360;
-        const s = slices.findIndex((x) => under >= x.start && under < x.end);
-        if (s !== lastSlice) {
-          if (lastSlice !== -1) this.audio.tick(t);
-          lastSlice = s;
+
+        // Pegs: how far until the next one slips past the pointer, and whether one just did.
+        let passed = false, push = 0;
+        for (const s of this.slices) {
+          const a = mod360(s.start + this.angle);
+          if (a < this.angle - prev) passed = true;
+          const left = 360 - a;
+          if (left < PEG_REACH) push = PEG_PUSH * (1 - left / PEG_REACH);
         }
-        if (t < 1) requestAnimationFrame(frame);
-        else {
-          this.spinning = false;
-          this.rotor.querySelector(`[data-slice="${WHEEL[index].id}"]`)?.classList.add("win");
+        if (passed) this.audio.tick(t);
+        if (!calm) {
+          if (passed) { flick = Math.max(flick, PEG_PUSH); flickV = 0; }
+          flickV += (-flick * 900 - flickV * 20) * dt;
+          flick += flickV * dt;
+          if (push > flick) { flick = push; flickV = 0; }
+          this.pointer.style.transform = `rotate(${-flick}deg)`;
+        }
+
+        if (t >= 1 && !done) {
+          done = true;
+          this.skipNow = null;
+          this.angle = mod360(this.angle);
+          this.host.querySelector(`[data-slice="${WHEEL[index].id}"]`)!.classList.add("win");
+          this.host.classList.add("won");
           resolve();
         }
+        // Keep going until the pointer has settled, unless the next spin has taken over.
+        if (!done || (!this.spinning && (Math.abs(flick) > 0.1 || Math.abs(flickV) > 1))) requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     });
   }
 }
 
-export function oddsText(): string {
+/** Every prize with its real chance. */
+export function oddsList(): string {
   const total = WHEEL.reduce((a, w) => a + w.weight, 0);
-  return WHEEL.map((w) => `${w.label} ${Math.round((w.weight / total) * 100)}%`).join(" · ");
+  return [...WHEEL].sort((a, b) => b.weight - a.weight)
+    .map((w) => `<li><img src="assets/${w.icon}.webp" alt="" width="24" height="24"><span>${w.label}</span><b>${Math.round((w.weight / total) * 100)}%</b></li>`).join("");
 }
 
 /** Egg hatch: tap three times to crack, then the pet pops out with a rarity-scaled reveal. */

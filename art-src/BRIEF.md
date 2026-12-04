@@ -1,4 +1,4 @@
-# Squish Rush art brief (for image generation)
+# Squishy Clicker art brief (for image generation)
 
 Generate each image with your image generation tool and save the PNG into this `art-src/` folder with the exact filename given. One image per file. Do not edit any other files.
 

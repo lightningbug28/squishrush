@@ -74,8 +74,8 @@ export type Ability =
   | { kind: "multiTouch"; mult: number }
   | { kind: "frenzyMult"; mult: number };
 
-export type EyeStyle = "dot" | "bean" | "sleepy" | "wide" | "tiny";
-export type MouthStyle = "w" | "smile" | "cat" | "dot" | "grin";
+export type EyeStyle = "dot" | "bean" | "sleepy" | "wide" | "tiny" | "joy";
+export type MouthStyle = "w" | "smile" | "cat" | "dot" | "grin" | "laugh";
 
 export interface Face {
   /** Face centre in texture UV space (0..1). */
@@ -110,7 +110,7 @@ export const SQUISHIES: readonly Squishy[] = [
     world: "toyShop",
     blurb: "Soft and bouncy.",
     ability: { kind: "longCombo", graceMult: 1.6 }, abilityText: "Combos fade 60% slower",
-    face: { x: 0.5, y: 0.6, size: 0.2, gap: 1.25, eyes: "bean", mouth: "w", ink: "#4a3435", blush: "#f4a6b4" },
+    face: { x: 0.5, y: 0.61, size: 0.28, gap: 0.94, eyes: "joy", mouth: "laugh", ink: "#4a1526", blush: "#f2799c" },
   },
   {
     id: "toast", name: "Toastie", material: "foam", cost: 1_200,
@@ -326,17 +326,17 @@ export interface Upgrade {
 
 export const UPGRADES: readonly Upgrade[] = [
   { id: "power", name: "Squeeze Power", icon: "power", baseCost: 35, growth: 1.2, max: 500,
-    describe: () => "Adds 1 coin to every squeeze" },
+    describe: () => "+1 coin per squeeze" },
   { id: "perfect", name: "Signature Move", icon: "perfect", baseCost: 250, growth: 1.75, max: 25,
-    describe: (l) => `Your squishy's signature move pays +${(l + 1) * 25}%` },
+    describe: (l) => `Special moves pay +${(l + 1) * 25}%` },
   { id: "combo", name: "Combo Mastery", icon: "combo", baseCost: 600, growth: 1.8, max: 25,
-    describe: (l) => `Combo multipliers +${(l + 1) * 15}% stronger` },
+    describe: (l) => `Combo bonus +${(l + 1) * 15}%` },
   { id: "elastic", name: "Elasticity", icon: "elastic", baseCost: 350, growth: 1.7, max: 20,
-    describe: (l) => `Combo lasts +${((l + 1) * 12).toFixed(0)}% longer` },
+    describe: (l) => `Combos last ${((l + 1) * 12).toFixed(0)}% longer` },
   { id: "golden", name: "Golden Touch", icon: "golden", baseCost: 1_500, growth: 1.85, max: 20,
-    describe: (l) => `${(1 + (l + 1) * 0.4).toFixed(1)}% of squeezes turn golden (×20)` },
+    describe: (l) => `${(1 + (l + 1) * 0.4).toFixed(1)}% chance of ×20 coins` },
   { id: "frenzy", name: "Frenzy Power", icon: "frenzy", baseCost: 4_000, growth: 1.95, max: 15,
-    describe: (l) => `Frenzy pays ×${(3 + (l + 1) * 0.5).toFixed(1)} for ${10 + (l + 1)}s` },
+    describe: (l) => `Frenzy ×${(3 + (l + 1) * 0.5).toFixed(1)} for ${10 + (l + 1)}s` },
 ];
 
 export type MachineId = "tiny" | "hand" | "roller" | "press" | "conveyor" | "factory";
@@ -387,6 +387,9 @@ export const TUNING = {
   boostMult: 2,
   boostSecs: 300,
   boostCooldownSecs: 180,
+  /** Machine boost from an optional ad. */
+  overdriveMult: 2,
+  overdriveSecs: 300,
   masteryThresholds: [50, 200, 600, 1500, 4000, 10_000, 25_000],
   masteryBonus: 0.05,
 } as const;
@@ -453,7 +456,6 @@ export type WheelPrize =
   | { kind: "boost"; minutes: number }
   | { kind: "golden"; taps: number }
   | { kind: "shard" }
-  | { kind: "labToken" }
   | { kind: "variantToken" };
 
 export interface WheelSlice {
@@ -462,33 +464,38 @@ export interface WheelSlice {
   /** Slice angle is proportional to weight, so the wheel shows the true odds. */
   weight: number;
   color: string;
+  /** Image in public/assets. */
+  icon: string;
   prize: WheelPrize;
 }
 
+/** Weights are percentages and add up to 100: the wheel and the odds list both show these numbers. */
 export const WHEEL: readonly WheelSlice[] = [
-  // Cash is small (and capped early) so spinning can't replace playing; a third of the wheel is collection progress.
-  { id: "coins-s", label: "30s coins", weight: 17, color: "#fde7b0", prize: { kind: "coins", minutes: 0.5 } },
-  { id: "golden", label: "10 golden taps", weight: 10, color: "#ffd77a", prize: { kind: "golden", taps: 10 } },
-  { id: "egg", label: "Pet egg", weight: 11, color: "#d4ead9", prize: { kind: "egg", minRarity: "common" } },
-  { id: "coins-m", label: "90s coins", weight: 13, color: "#fbd3c4", prize: { kind: "coins", minutes: 1.5 } },
-  { id: "lab", label: "Lab mod", weight: 9, color: "#cfe3f6", prize: { kind: "labToken" } },
-  { id: "frenzy", label: "Frenzy!", weight: 10, color: "#ffc9a8", prize: { kind: "frenzy" } },
-  { id: "variant", label: "Variant", weight: 9, color: "#f3d6ec", prize: { kind: "variantToken" } },
-  { id: "boost", label: "2× for 3 min", weight: 10, color: "#c8ecdf", prize: { kind: "boost", minutes: 3 } },
-  { id: "shard", label: "Egg shard", weight: 6, color: "#dccaf2", prize: { kind: "shard" } },
-  { id: "jackpot", label: "6 min coins", weight: 5, color: "#f6c1cf", prize: { kind: "coins", minutes: 6 } },
+  { id: "shard", label: "Pet shard", weight: 25, color: "#f28ba4", icon: "ui_shard", prize: { kind: "shard" } },
+  { id: "frenzy", label: "Squish Frenzy", weight: 12, color: "#f5893d", icon: "ui_flame", prize: { kind: "frenzy" } },
+  { id: "boost", label: "Double income, 3 min", weight: 20, color: "#5fbf8f", icon: "ui_double", prize: { kind: "boost", minutes: 3 } },
+  { id: "variant", label: "Cosmetic variant", weight: 10, color: "#a37bdc", icon: "ui_palette", prize: { kind: "variantToken" } },
+  { id: "golden", label: "10 golden squeezes", weight: 15, color: "#ffd257", icon: "ui_squeeze", prize: { kind: "golden", taps: 10 } },
+  { id: "jackpot", label: "5-minute income jackpot", weight: 6, color: "#e2475f", icon: "ui_coins", prize: { kind: "coins", minutes: 5 } },
+  { id: "egg", label: "Pet egg", weight: 12, color: "#58b4e8", icon: "ui_egg", prize: { kind: "egg", minRarity: "common" } },
 ];
 
 export const SPIN = {
-  meterBase: 120, // squeeze points for the first meter spin
-  meterStep: 40, // each later spin needs this many more
-  meterMax: 360,
+  meterBase: 400, // squeeze points for the first meter spin
+  meterStep: 400, // each later spin needs this many more
+  meterMax: 1200,
+  /** The meter takes in at most this many points per second, so fast tapping doesn't fill it faster. */
+  pointsPerSec: 2,
+  burstPoints: 60, // points that can land at once after a pause
   perfectPoints: 6,
   stretchPoints: 3,
-  maxTokens: 5,
-  adCooldownSecs: 240,
-  /** Spin animation length; skippable after SKIP_AFTER spins. */
-  spinMs: 2400,
-  skipAfter: 3,
+  /** Spins that can be banked. Older saves keep any extra they already had. */
+  maxTokens: 3,
+  /** Golden squeezes for an achievement, or instead of a milestone spin when the bank is full. */
+  goldenBonus: 10,
+  /** Every N squishies collected, and every N fully mastered, give a spin. */
+  milestoneStep: 5,
+  adCooldownSecs: 300,
+  spinMs: 3000,
   shardsPerEgg: 4,
 } as const;

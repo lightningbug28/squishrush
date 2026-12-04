@@ -120,7 +120,7 @@ export function perSecond(s: GameState, now: number): number {
   for (const m of MACHINES) total += machineRate(s, m.id);
   const sprout = petPower(s, "machines");
   const capy = ability(s, "passiveBonus");
-  const overdrive = now < s.overdriveUntil ? 3 : 1;
+  const overdrive = now < s.overdriveUntil ? TUNING.overdriveMult : 1;
   return total * globalMult(s, now) * (sprout ? 1 + sprout.p.bonus * sprout.scale : 1)
     * (1 + 0.2 * s.spec.production) * (capy ? capy.mult : 1) * overdrive * live.machineMult;
 }
@@ -279,7 +279,6 @@ export function prestige(s: GameState): number {
   for (const k of Object.keys(s.machines) as MachineId[]) s.machines[k] = 0;
   s.boostUntil = 0;
   s.overdriveUntil = 0;
-  s.spins = Math.min(SPIN.maxTokens, s.spins + 3);
   for (const [id, n] of Object.entries(runStartMachines(s)) as [MachineId, number][]) s.machines[id] = n;
   return gained;
 }
@@ -331,14 +330,35 @@ export const materialSignature = (id: SquishyId) => MATERIALS[SQUISHY_BY_ID[id].
 
 export const meterTarget = (s: GameState) => Math.min(SPIN.meterMax, SPIN.meterBase + SPIN.meterStep * s.spinsEarned);
 
-/** Adds squeeze points to the spin meter. Returns true when a free spin was earned. */
+/** Banks spins up to the cap. A bank already above it (older saves) is left alone. Returns how many were added. */
+export function addSpins(s: GameState, n: number): number {
+  const added = Math.max(0, Math.min(n, SPIN.maxTokens - s.spins));
+  s.spins += added;
+  return added;
+}
+
+/**
+ * Adds squeeze points to the spin meter. Returns true when a free spin was earned.
+ * With a full bank the meter waits at full instead of throwing the spin away.
+ */
 export function chargeMeter(s: GameState, points: number): boolean {
-  s.spinMeter += points;
-  if (s.spinMeter < meterTarget(s)) return false;
+  const target = meterTarget(s);
+  s.spinMeter = Math.min(target, s.spinMeter + points);
+  if (s.spinMeter < target || !addSpins(s, 1)) return false;
   s.spinMeter = 0;
   s.spinsEarned += 1;
-  s.spins = Math.min(SPIN.maxTokens, s.spins + 1);
   return true;
+}
+
+/** Limits how fast the meter fills (see SPIN.pointsPerSec), so it tracks time played, not tapping speed. */
+export class MeterPace {
+  private budget: number = SPIN.burstPoints;
+  tick(dt: number): void { this.budget = Math.min(SPIN.burstPoints, this.budget + dt * SPIN.pointsPerSec); }
+  take(points: number): number {
+    const p = Math.min(points, this.budget);
+    this.budget -= p;
+    return p;
+  }
 }
 
 export function rollWheel(rand: () => number): number {

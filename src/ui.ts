@@ -4,7 +4,7 @@ import {
   type MachineId, type PetId, type SquishyId, type UpgradeId,
 } from "./data.ts";
 import {
-  TOASTIE_PERFECTS, canUnlock, chapterOf, isMastered, machineCost, machineMaxAffordable, machineRate, masteryLevel, meterTarget, nextMilestone,
+  TOASTIE_PERFECTS, canUnlock, chapterOf, isMastered, machineCost, machineMaxAffordable, machineRate, masteryLevel, nextMilestone,
   nextSquishy, objectiveProgress, perSecond, perSqueeze, petStage, rebuildMachines, starPoints, starsFromRun, upgradeById, upgradeCost,
   baseProduction,
 } from "./economy.ts";
@@ -18,7 +18,8 @@ import type { GameState } from "./state.ts";
 
 export interface App {
   state: GameState;
-  adsSupported: boolean;
+  /** An optional ad can be offered right now (available, and the shared cooldown is over). */
+  readonly adsReady: boolean;
   playSignature(id: SquishyId): void;
   buyUpgrade(id: UpgradeId): void;
   buyMachine(id: MachineId, count: number): void;
@@ -27,6 +28,7 @@ export interface App {
   inspect(id: SquishyId): void;
   prestige(): void;
   watchBoost(): void;
+  openBoosts(): void;
   settingsChanged(): void;
   openWheel(): void;
   equipPet(id: PetId | null): void;
@@ -43,14 +45,7 @@ export interface App {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const ICONS: Record<UpgradeId, string> = {
-  power: '<path d="M7 3v5M17 3v5M4 8h16"/><path d="M6 20c-2.5 0-3-6 6-6s8.5 6 6 6z"/>',
-  perfect: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8"/>',
-  combo: '<path d="M5 7l6 6M11 7l-6 6M14 16h6M17 13v6"/>',
-  elastic: '<path d="M12 2v3l-5 2 10 3-10 3 10 3-5 2v4"/>',
-  golden: '<path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.6z"/>',
-  frenzy: '<path d="M13 2L5 13h6l-1 9 8-11h-6z"/>',
-};
+const ICONS: Record<UpgradeId, string> = { power: "paw", perfect: "wand", combo: "flame", elastic: "spring", golden: "star", frenzy: "bolt" };
 
 const coinImg = '<img src="assets/coin.webp" alt="" width="16" height="16">';
 const VARIANT_SWATCH: Record<VariantId, string> = {
@@ -75,32 +70,47 @@ function button(label: string, cls: string, fn: () => void, disabled = false): H
 export class Ui {
   private upgradeRows = new Map<UpgradeId, Row>();
   private machineRows = new Map<MachineId, Row>();
+  private selectPanel!: (tab: HTMLButtonElement) => void;
   private buyAmount: number | "max" = 1;
   private shownCoins = 0;
   private els = {
-    coins: $("coins"), rate: $("rate"), stars: $("stars"), boostBtn: $<HTMLButtonElement>("boostBtn"), boostActive: $("boostActive"),
+    coins: $("coins"), rate: $("rate"), stars: $("stars"), starsBtn: $("starsBtn"), love: $("love"), loveBtn: $("loveBtn"), boostBtn: $("boostBtn"), boostLabel: $("boostLabel"),
     collectionDot: $("collectionBtn").querySelector<HTMLElement>(".dot")!, expandTab: $("tab-expand"), buyAmount: $("buyAmount"),
-    strip: $("machinesStrip"), expand: $("list-expand"), goalsBtn: $("goalsBtn"), labBtn: $("labBtn"),
+    strip: $("machinesStrip"), expand: $("list-expand"), goalsBtn: $("goalsBtn"),
     goalsDot: $("goalsBtn").querySelector<HTMLElement>(".dot")!,
   };
   private stripKey = "";
   private expandKey = "";
   private goalKey = "";
   private lastShownForBump = 0;
-  private overdriveBtn: HTMLButtonElement;
   private goal = {
     btn: $<HTMLButtonElement>("goal"), art: $<HTMLImageElement>("goalArt"), name: $("goalName"), desc: $("goalDesc"), fill: $("goalFill"),
   };
-  private spin = { btn: $<HTMLButtonElement>("spinBtn"), ring: $("spinRing"), count: $("spinCount") };
+  private spin = { btn: $<HTMLButtonElement>("spinBtn"), count: $("spinCount") };
 
   constructor(private app: App) {
-    this.overdriveBtn = button("", "ad overdrive", () => app.overdrive());
     this.buildUpgrades();
     this.buildMachines();
     this.bindTabs();
     this.bindDialogs();
     this.bindSettings();
-    this.els.boostBtn.addEventListener("click", () => app.watchBoost());
+    this.els.boostBtn.addEventListener("click", () => app.openBoosts());
+    const auto = $("autoBtn");
+    const syncAuto = () => auto.setAttribute("aria-pressed", String(app.state.settings.auto));
+    syncAuto();
+    auto.addEventListener("click", () => {
+      app.state.settings.auto = !app.state.settings.auto;
+      syncAuto();
+      this.toast(app.state.settings.auto ? "Auto squeeze on" : "Auto squeeze off");
+      app.settingsChanged();
+    });
+    this.els.starsBtn.addEventListener("click", () => {
+      if (this.els.expandTab.hidden) this.toast("Earn Squish Stars by expanding your factory. Keep squeezing!");
+      else this.selectPanel(this.els.expandTab as HTMLButtonElement);
+    });
+    this.els.loveBtn.addEventListener("click", () => this.openCollection("equipped"));
+    $("plate").addEventListener("click", () => this.openCollection("equipped"));
+    $("petsBtn").addEventListener("click", () => this.openCollection("pets"));
     this.spin.btn.addEventListener("click", () => app.openWheel());
     this.goal.btn.addEventListener("click", () => {
       const next = nextSquishy(app.state);
@@ -117,9 +127,9 @@ export class Ui {
   /** Small scale pop on the coin counter (spatial feedback for big payouts and purchases). */
   bump(): void {
     const c = this.els.coins;
-    c.classList.remove("bump");
+    c.classList.remove("bump-in");
     void c.offsetWidth; // restart the animation
-    c.classList.add("bump");
+    c.classList.add("bump-in");
   }
 
   flashRow(kind: "upgrade" | "machine", id: string): void {
@@ -141,7 +151,7 @@ export class Ui {
   private buildUpgrades(): void {
     const list = $("list-upgrades");
     for (const u of UPGRADES) {
-      const r = this.row(`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[u.id]}</svg>`);
+      const r = this.row(`<img src="assets/ui_${ICONS[u.id]}.webp" alt="" width="60" height="60">`);
       r.el.addEventListener("click", () => this.app.buyUpgrade(u.id));
       list.append(r.el);
       this.upgradeRows.set(u.id, r);
@@ -150,7 +160,6 @@ export class Ui {
 
   private buildMachines(): void {
     const list = $("list-machines");
-    list.append(this.overdriveBtn);
     for (const m of MACHINES) {
       const r = this.row(`<img src="assets/machine_${m.id}.webp" alt="" width="40" height="40" loading="lazy">`);
       const bar = document.createElement("div");
@@ -175,7 +184,7 @@ export class Ui {
   }
 
   private bindTabs(): void {
-    bindTablist([...document.querySelectorAll<HTMLButtonElement>('.panel .tabs [role="tab"]')], () => this.refresh());
+    this.selectPanel = bindTablist([...document.querySelectorAll<HTMLButtonElement>('.panel .tabs [role="tab"]')], () => this.refresh());
   }
 
   private bindDialogs(): void {
@@ -191,17 +200,19 @@ export class Ui {
   private bindSettings(): void {
     const s = this.app.state.settings;
     const music = $<HTMLInputElement>("musicVol"), sfx = $<HTMLInputElement>("sfxVol");
-    const haptics = $<HTMLInputElement>("haptics"), reduced = $<HTMLInputElement>("reduced");
+    const haptics = $<HTMLInputElement>("haptics"), reduced = $<HTMLInputElement>("reduced"), muted = $<HTMLInputElement>("muted");
     if (!("vibrate" in navigator)) $("hapticsRow").hidden = true;
     const sync = () => {
       music.value = String(s.music);
       sfx.value = String(s.sfx);
       haptics.checked = s.haptics;
+      muted.checked = s.muted;
       reduced.checked = s.reducedEffects;
     };
     sync();
     music.addEventListener("input", () => { s.music = Number(music.value); this.app.settingsChanged(); });
     sfx.addEventListener("input", () => { s.sfx = Number(sfx.value); this.app.settingsChanged(); });
+    muted.addEventListener("change", () => { s.muted = muted.checked; this.app.settingsChanged(); });
     haptics.addEventListener("change", () => { s.haptics = haptics.checked; this.app.settingsChanged(); });
     reduced.addEventListener("change", () => { s.reducedEffects = reduced.checked; this.app.settingsChanged(); });
   }
@@ -218,13 +229,26 @@ export class Ui {
       ["Squishies collected", `${s.owned.length}/${SQUISHIES.length}`],
       ["Play time", fmtTime(s.playSecs)],
     ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")
-      + (milestones ? `<dt class="span">Playtest milestones</dt><dd class="span"><details><summary>Show</summary><ul class="metrics">${milestones}</ul></details></dd>` : "");
+      + (milestones && import.meta.env.DEV ? `<dt class="span">Playtest milestones</dt><dd class="span"><details><summary>Show</summary><ul class="metrics">${milestones}</ul></details></dd>` : "");
     $<HTMLDialogElement>("settingsDlg").showModal();
   }
 
-  openCollection(): void {
+  openCollection(at: "top" | "equipped" | "pets" = "top"): void {
     this.renderCollection();
-    $<HTMLDialogElement>("collectionDlg").showModal();
+    const dlg = $<HTMLDialogElement>("collectionDlg");
+    // Laying out every card at once drops frames: open with the first few, add the rest while it fades in.
+    const cards = [...dlg.querySelectorAll<HTMLElement>("#collectionGrid > *, #petGrid > *")];
+    const rest = cards.slice(5);
+    for (const c of rest) c.style.display = "none";
+    dlg.showModal();
+    dlg.scrollTop = 0;
+    const more = () => {
+      for (const c of rest.splice(0, 4)) c.style.display = "";
+      if (rest.length) { requestAnimationFrame(more); return; }
+      const target = at === "pets" ? $("petsTitle") : at === "equipped" ? dlg.querySelector("#collectionGrid .equipped") : null;
+      target?.scrollIntoView({ block: at === "pets" ? "start" : "center" });
+    };
+    requestAnimationFrame(more);
   }
 
   renderCollection(): void {
@@ -250,7 +274,7 @@ export class Ui {
       head.dataset.world = w.id;
       head.innerHTML = `<div><b>${done ? "✓ " : ""}${w.name}</b><small>${w.blurb}</small></div>
         <span>${!open ? `Opens after the ${ordinal(w.unlock.expansions)} expansion` : done ? "Complete" : `${objs.filter((o) => o.done).length}/${objs.length} objectives`}</span>
-        ${open ? `<details><summary>Objectives · reward: a Legendary look, the ${w.name} backdrop and 3 spins</summary>
+        ${open ? `<details><summary>Objectives · reward: a Legendary look, the ${w.name} backdrop and a free spin</summary>
           <ul class="objectives">${objs.map((o) => `<li class="${o.done ? "done" : ""}"><span>${o.done ? "✓ " : ""}${o.text}</span><i style="--p:${o.prog / o.target}"></i></li>`).join("")}</ul></details>` : ""}`;
       return head;
     };
@@ -306,14 +330,14 @@ export class Ui {
         if (chapterOf(s) >= 3 && s.equipped !== sq.id) {
           btns.append(button(s.fused === sq.id ? "Unfuse" : "Fuse", "alt", () => { this.app.setFused(s.fused === sq.id ? null : sq.id); this.renderCollection(); }));
         }
-        if (this.app.adsSupported && s.equipped === sq.id && now >= s.masteryAdReadyAt) {
+        if (this.app.adsReady && s.equipped === sq.id && now >= s.masteryAdReadyAt) {
           btns.append(button("▶ +100 mastery", "ad small", () => this.app.masteryBoost(sq.id)));
         }
       } else if (gated) {
         btns.append(button(`Opens with ${WORLD_BY_ID[sq.world].name}`, "alt", () => {}, true));
       } else {
         btns.append(button(`${coinImg} ${fmt(sq.cost)}`, "", () => this.app.unlockSquishy(sq.id), s.coins < sq.cost));
-        if (this.app.adsSupported && trialTarget?.id === sq.id && now >= s.trialReadyAt) {
+        if (this.app.adsReady && trialTarget?.id === sq.id && now >= s.trialReadyAt) {
           btns.append(button("▶ Try 3 min", "ad small", () => this.app.trial(sq.id)));
         }
       }
@@ -327,7 +351,7 @@ export class Ui {
     const owned = PETS.filter((p) => s.pets[p.id] > 0).length;
     $("petSummary").textContent = owned === 0
       ? "Hatch pets from wheel eggs, or earn each one by its goal below. Duplicates level a pet up."
-      : `${owned}/${PETS.length} pets · Egg shards ${s.eggShards}/4 · Epic+ within ${EGG_PITY.epic - s.eggsSinceEpic} eggs · Legendary within ${EGG_PITY.legendary - s.eggsSinceLegendary}`;
+      : `${owned}/${PETS.length} pets · Pet shards ${s.eggShards}/4 · Epic+ within ${EGG_PITY.epic - s.eggsSinceEpic} eggs · Legendary within ${EGG_PITY.legendary - s.eggsSinceLegendary}`;
     $("petGrid").replaceChildren(...PETS.map((p) => {
       const lvl = s.pets[p.id];
       const r = RARITIES[p.rarity];
@@ -374,37 +398,50 @@ export class Ui {
     if (key !== this.goalKey) {
       this.goalKey = key;
       this.goal.art.src = `assets/squishy_${next.id}.webp`;
-      this.goal.name.textContent = affordable ? `${next.name} · tap to unlock!` : next.name;
+      this.goal.name.textContent = affordable ? `Unlock ${next.name}!` : next.name;
       btn.classList.toggle("affordable", affordable);
       btn.setAttribute("aria-label", `Next squishy: ${next.name}, ${fmt(next.cost)} coins`);
     }
     if (next.id === "toast" && s.perfects < TOASTIE_PERFECTS) {
       // Earned route: perfect releases, with the coin price as the alternative.
-      this.goal.desc.textContent = `${s.perfects}/${TOASTIE_PERFECTS} perfect releases · or ${fmt(next.cost)}`;
+      this.goal.desc.textContent = `${s.perfects}/${TOASTIE_PERFECTS} perfects · or ${fmt(next.cost)}`;
       this.goal.fill.style.transform = `scaleX(${Math.max(s.perfects / TOASTIE_PERFECTS, Math.min(1, s.coins / next.cost))})`;
       return;
     }
-    this.goal.desc.textContent = `${MATERIALS[next.material].name} · ${fmt(Math.min(s.coins, next.cost))}/${fmt(next.cost)}`;
+    this.goal.desc.textContent = `${fmt(Math.min(s.coins, next.cost))}/${fmt(next.cost)}`;
     this.goal.fill.style.transform = `scaleX(${Math.min(1, s.coins / next.cost)})`;
   }
 
   private renderSpin(): void {
     const s = this.app.state;
-    const frac = s.spins > 0 ? 1 : Math.min(1, s.spinMeter / meterTarget(s));
-    this.spin.ring.style.strokeDashoffset = String(119.4 * (1 - frac));
     this.spin.btn.classList.toggle("has-spin", s.spins > 0);
     this.spin.count.hidden = s.spins === 0;
     this.spin.count.textContent = String(s.spins);
     this.spin.btn.setAttribute("aria-label", s.spins > 0 ? `Squish Wheel: ${s.spins} free spins` : "Squish Wheel");
   }
 
+  private toasts: string[] = [];
+  /** Messages show one at a time, so they never pile up over the toy. */
   toast(text: string): void {
+    if (this.toasts.includes(text)) return;
+    this.toasts.push(text);
+    if (this.toasts.length === 1) this.nextToast();
+  }
+
+  private nextToast(): void {
+    // Hold messages back during a challenge: its card sits where they appear.
+    if (document.body.classList.contains("challenge")) { setTimeout(() => this.nextToast(), 700); return; }
     const t = document.createElement("div");
     t.className = "toast";
-    t.textContent = text;
+    t.textContent = this.toasts[0];
     $("toasts").append(t);
-    setTimeout(() => t.classList.add("out"), 2400);
-    setTimeout(() => t.remove(), 2700);
+    const stay = this.toasts.length > 1 ? 1500 : 2400;
+    setTimeout(() => t.classList.add("out"), stay);
+    setTimeout(() => {
+      t.remove();
+      this.toasts.shift();
+      if (this.toasts.length) this.nextToast();
+    }, stay + 260);
   }
 
   /** Generic modal. Resolves with the chosen action id, or null if dismissed (Esc). */
@@ -463,7 +500,7 @@ export class Ui {
       const maxed = lvl >= u.max;
       const cost = upgradeCost(s, u.id);
       r.name.innerHTML = `${u.name}<small>Lv ${lvl}</small>`;
-      r.desc.textContent = maxed ? "Maxed out" : `Next: ${upgradeById[u.id].describe(lvl)}`;
+      r.desc.textContent = maxed ? "Maxed out" : upgradeById[u.id].describe(lvl);
       r.cost.innerHTML = maxed ? "MAX" : `${coinImg}${fmt(cost)}`;
       r.el.classList.toggle("maxed", maxed);
       r.el.disabled = maxed || s.coins < cost;
@@ -512,24 +549,21 @@ export class Ui {
       }
     });
     this.els.buyAmount.hidden = totalMachines < 5 || $("list-machines").hidden;
-    const overdriving = now < s.overdriveUntil;
-    this.overdriveBtn.hidden = !(this.app.adsSupported && totalMachines > 0 && (overdriving || now >= s.overdriveReadyAt));
-    this.overdriveBtn.disabled = overdriving;
-    this.overdriveBtn.textContent = overdriving ? `Overdrive ×3 · ${fmtTime((s.overdriveUntil - now) / 1000)}` : "▶ Optional ad · Machines ×3 for 3 min";
 
     // HUD chips
-    this.els.stars.hidden = s.stars <= 0;
-    this.els.stars.textContent = `★ ${fmt(s.stars)} · +${fmt(s.stars * TUNING.starBonus * 100)}%`;
-    const boosting = now < s.boostUntil;
-    this.els.boostActive.hidden = !boosting;
-    if (boosting) this.els.boostActive.textContent = `2× · ${fmtTime((s.boostUntil - now) / 1000)}`;
-    this.els.boostBtn.hidden = !this.app.adsSupported || boosting || now < s.boostReadyAt || s.playSecs < 300;
+    this.els.stars.textContent = fmt(s.stars);
+    this.els.starsBtn.setAttribute("aria-label", `${fmt(s.stars)} Squish Stars: +${fmt(s.stars * TUNING.starBonus * 100)}% income`);
+    this.els.love.textContent = fmt(s.mastery[s.equipped]);
+    this.els.loveBtn.setAttribute("aria-label", `Mastery: ${fmt(s.mastery[s.equipped])} squeezes with this squishy`);
+    const until = Math.max(s.boostUntil, s.overdriveUntil);
+    this.els.boostLabel.textContent = now < until ? fmtTime((until - now) / 1000) : "Boosts";
+    this.els.boostBtn.classList.toggle("on", now < until);
+    const questsOpen = challengesOpen(s);
+    this.els.goalsBtn.classList.toggle("locked", !questsOpen);
+    $("dailyBtn").hidden = $("trophyBtn").hidden = !questsOpen;
     this.els.collectionDot.hidden = !SQUISHIES.some((sq) => !s.owned.includes(sq.id) && canUnlock(s, sq) && s.coins >= sq.cost);
-    this.els.goalsBtn.hidden = !challengesOpen(s);
     // Dot until the first challenge is played, or while a daily objective reward is fresh.
     this.els.goalsDot.hidden = (s.stats.challenges ?? 0) > 0 || !challengesOpen(s);
-    // The Lab opens early as a preview once you own any mod (from the wheel or a first medal).
-    this.els.labBtn.hidden = chapterOf(s) < 1 && s.labOwned.length === 0;
 
     const best = candidates.sort((a, b) => b.value - a.value)[0]?.el ?? null;
     for (const el of document.querySelectorAll<HTMLElement>(".item")) {

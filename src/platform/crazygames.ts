@@ -3,7 +3,7 @@
 // - Progress lives in the Data module only (synced for logged-in users, local for guests).
 // - settings.muteAudio overrides in-game audio.
 // - Rewarded: grant only on adFinished, never on adError. Mute on adStarted, not on request.
-import type { AdHooks, Platform } from "./types.ts";
+import type { AdHooks, AdResult, Platform } from "./types.ts";
 import { visibilityPause } from "./types.ts";
 
 interface CrazySdk {
@@ -20,7 +20,8 @@ interface CrazySdk {
     reportGameCompletedPercentage?(pct: number): void;
   };
   ad: {
-    requestAd(type: "midgame" | "rewarded", cb: { adStarted?: () => void; adFinished?: () => void; adError?: (e: unknown) => void }): void;
+    requestAd(type: "rewarded", cb: { adStarted?: () => void; adFinished?: () => void; adError?: (e: unknown) => void }): void;
+    hasAdblock?(): Promise<boolean>;
   };
   data: {
     getItem(key: string): string | null;
@@ -37,29 +38,46 @@ const KEY = "squishrush";
 let sdk: CrazySdk | null = null;
 let ready = false;
 
-function ad(type: "midgame" | "rewarded", hooks: AdHooks): Promise<boolean> {
+let adsOff = false;
+
+/** A stuck SDK must not keep the player on the loading screen. */
+const within = <T>(ms: number, p: Promise<T>) =>
+  Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
+
+function rewardedAd(hooks: AdHooks): Promise<AdResult> {
   return new Promise((resolve) => {
-    if (!sdk || !ready || sdk.environment === "disabled") return resolve(false);
-    sdk.ad.requestAd(type, {
-      adStarted: () => hooks.started(),
-      adFinished: () => resolve(true),
-      adError: () => resolve(false),
-    });
+    if (!sdk || !platform.adsSupported) return resolve("unavailable");
+    try {
+      sdk.ad.requestAd("rewarded", {
+        adStarted: () => hooks.started(),
+        adFinished: () => resolve("earned"),
+        adError: (e) => {
+          // Basic Launch, kids mode, offline mode and ad blockers: no ad will come, so hide the buttons for good.
+          const code = (e as { code?: string } | undefined)?.code;
+          if (code === "adsDisabled" || code === "adblock") adsOff = true;
+          resolve("unavailable");
+        },
+      });
+    } catch {
+      resolve("unavailable");
+    }
   });
 }
 
 const platform: Platform = {
   id: "crazygames",
-  adsSupported: true,
+  get adsSupported() { return ready && !adsOff; },
   async init() {
     sdk = window.CrazyGames?.SDK ?? null;
     if (!sdk) return;
     try {
-      await sdk.init();
-      ready = true;
+      await within(8000, sdk.init());
+      ready = sdk.environment !== "disabled"; // on other sites every SDK call throws
     } catch {
       ready = false;
     }
+    // Ad buttons must not show when an ad can't play. Don't hold up loading for the answer.
+    if (ready) void sdk.ad.hasAdblock?.().then((on) => { adsOff ||= on; }, () => {});
   },
   loadingStart() { if (ready) sdk!.game.loadingStart(); },
   loadingStop() { if (ready) sdk!.game.loadingStop(); },
@@ -78,8 +96,7 @@ const platform: Platform = {
   onAudioChange(cb) { if (ready) sdk!.game.addSettingsChangeListener((s) => cb(!s.muteAudio)); },
   onPause(cb) { visibilityPause(cb, () => {}); },
   onResume(cb) { visibilityPause(() => {}, cb); },
-  rewarded: (_id, hooks) => ad("rewarded", hooks),
-  interstitial: async (hooks) => { await ad("midgame", hooks); },
+  rewarded: (_id, hooks) => rewardedAd(hooks),
   submitScore() {},
   celebrate() { if (ready) sdk!.game.happytime(); },
   reportProgress(pct) { if (ready) sdk!.game.reportGameCompletedPercentage?.(Math.round(pct)); },

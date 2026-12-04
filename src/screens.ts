@@ -18,7 +18,7 @@ import { bindTablist } from "./ui.ts";
 
 export interface ScreensApp {
   state: GameState;
-  adsSupported: boolean;
+
   startChallenge(id: ChallengeId, level: number): void;
   startSignature(id: SquishyId): void;
   startExpedition(): void;
@@ -31,26 +31,35 @@ export interface ScreensApp {
   exitAsmr(): void;
   featuredLabel(id: ChallengeId): string;
   openAsmr(): void;
+  toast(text: string): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const stars = (n: number) => `<span class="medal-stars" aria-label="${n ? MEDALS[n - 1] : "No"} medal">${[1, 2, 3].map((i) => `<i class="${i <= n ? "on" : ""}">★</i>`).join("")}</span>`;
 
 export class Screens {
+  private selectGoals!: (tab: HTMLButtonElement) => void;
   private selectedLevel = new Map<ChallengeId, number>();
 
   constructor(private app: ScreensApp) {
-    bindTablist([...document.querySelectorAll<HTMLButtonElement>("#goalsDlg [role=tab]")], () => this.renderGoals());
-    $("goalsBtn").addEventListener("click", () => this.openGoals());
-    $("labBtn").addEventListener("click", () => this.openLab());
+    const select = bindTablist([...document.querySelectorAll<HTMLButtonElement>("#goalsDlg [role=tab]")], () => this.renderGoals());
+    this.selectGoals = select;
+    const open = (id: string, tab: string) => $(id).addEventListener("click", () => {
+      const s = this.app.state;
+      if (challengesOpen(s)) this.openGoals(tab);
+      else this.app.toast(`Opens after 120 squeezes (${s.totalSqueezes}/120)`);
+    });
+    open("goalsBtn", "challenges");
+    open("dailyBtn", "daily");
+    open("trophyBtn", "ach");
     $("hubBtn").addEventListener("click", () => this.openHub());
     this.bindAsmr();
   }
 
   // ---------- Goals ----------
 
-  openGoals(): void {
-    this.renderGoals();
+  openGoals(tab = "challenges"): void {
+    this.selectGoals($<HTMLButtonElement>(`gtab-${tab}`)); // also renders
     $<HTMLDialogElement>("goalsDlg").showModal();
   }
 
@@ -105,7 +114,7 @@ export class Screens {
         b.type = "button";
         b.className = "choice sig";
         const done = s.sigDone.includes(q.id);
-        b.innerHTML = `<b>${SIGNATURE_CHALLENGE[q.id].name}</b><span>${q.name} · ${signatureSpec(q.id).secs}s${done ? "" : " · Reward: Pastel look + free spin"}</span><em>${done ? "✓ Replay" : "Play"}</em>`;
+        b.innerHTML = `<b>${SIGNATURE_CHALLENGE[q.id].name}</b><span>${q.name} · ${signatureSpec(q.id).secs}s${done ? "" : " · Reward: Pastel look"}</span><em>${done ? "✓ Replay" : "Play"}</em>`;
         b.addEventListener("click", () => { $<HTMLDialogElement>("goalsDlg").close(); this.app.startSignature(q.id); });
         return b;
       }));
@@ -122,13 +131,13 @@ export class Screens {
         <ul class="daily">${items}</ul>
         <h3 class="section-title">This week</h3>
         <ul class="daily"><li class="${s.weekly.claimed ? "done" : ""}"><span>${s.weekly.claimed ? "✓ " : ""}${weeklyGoal(s).text}</span>
-          <small>${s.weekly.prog}/${weeklyGoal(s).target} · Reward: Rare+ pet egg + 3 spins</small><i style="--p:${s.weekly.prog / weeklyGoal(s).target}"></i></li></ul>`;
+          <small>${s.weekly.prog}/${weeklyGoal(s).target} · Reward: Rare+ pet egg + 1 spin</small><i style="--p:${s.weekly.prog / weeklyGoal(s).target}"></i></li></ul>`;
     }
     // Achievements
     const ap = $("gpanel-ach");
     if (!ap.hidden) {
       const list = achievementProgress(s);
-      ap.innerHTML = `<p class="sub">${list.filter((a) => a.done).length}/${list.length} complete · each gives a free spin</p>
+      ap.innerHTML = `<p class="sub">${list.filter((a) => a.done).length}/${list.length} complete · each gives 10 golden squeezes</p>
         <ul class="daily ach">${list.map((a) => `<li class="${a.done ? "done" : ""}"><span>${a.done ? "✓ " : ""}${a.name}</span>
         <small>${fmt(a.value)}/${fmt(a.target)}</small><i style="--p:${a.value / a.target}"></i></li>`).join("")}</ul>`;
     }
@@ -153,13 +162,13 @@ export class Screens {
   openHub(): void {
     const s = this.app.state;
     const dlg = $<HTMLDialogElement>("hubDlg");
-    const labOpen = !$("labBtn").hidden;
+    const labOpen = chapterOf(s) > 0 || s.labOwned.length > 0;
     const items = [
-      { label: "Squish Challenges", detail: challengesOpen(s) ? "30–60 s skill runs with medals and personal bests" : `Unlocks after 120 squeezes (${s.totalSqueezes}/120)`, enabled: challengesOpen(s), go: () => this.openGoals() },
-      { label: "ASMR room", detail: "Just you and your squishy: no coins, custom backdrop and softness", enabled: true, go: () => this.app.openAsmr() },
-      { label: "Squishy Lab", detail: labOpen ? "Mix up to 3 feel mods on any squishy and discover recipes" : "Opens in the Squishy Shop. Win a Lab mod on the wheel or with a first medal to try it early", enabled: labOpen, go: () => this.openLab() },
+      { icon: "medal", label: "Squish Challenges", detail: challengesOpen(s) ? "30–60 s skill runs with medals and personal bests" : `Unlocks after 120 squeezes (${s.totalSqueezes}/120)`, enabled: challengesOpen(s), go: () => this.openGoals() },
+      { icon: "headphones", label: "ASMR room", detail: "Just you and your squishy: no coins, custom backdrop and softness", enabled: true, go: () => this.app.openAsmr() },
+      { icon: "flask", label: "Squishy Lab", detail: labOpen ? "Mix up to 3 feel mods on any squishy and discover recipes" : "Opens in the Squishy Shop. Win a Lab mod on the wheel or with a first medal to try it early", enabled: labOpen, go: () => this.openLab() },
       {
-        label: s.exp.run ? "Resume expedition" : "Squish Expedition",
+        icon: "map", label: s.exp.run ? "Resume expedition" : "Squish Expedition",
         detail: expeditionsOpen(s)
           ? `${EXPEDITION.stages} seeded stages with perks · ${s.exp.done} done · best ${fmt(s.exp.best)} pts`
           : `Unlocks after ${EXPEDITION.expansions} factory expansions (${s.expansions}/${EXPEDITION.expansions})`,
@@ -171,7 +180,7 @@ export class Screens {
       b.type = "button";
       b.className = "choice";
       b.disabled = !it.enabled;
-      b.innerHTML = `<b>${it.label}</b><span>${it.detail}</span><em>${it.enabled ? "Go" : "Locked"}</em>`;
+      b.innerHTML = `<img src="assets/ui_${it.enabled ? it.icon : "lock"}.webp" alt="" width="48" height="48"><b>${it.label}</b><span>${it.detail}</span><em>${it.enabled ? "Go" : "Locked"}</em>`;
       b.addEventListener("click", () => { dlg.close(); it.go(); });
       return b;
     }));
@@ -287,7 +296,7 @@ export class Screens {
     const reward = $("resultReward");
     reward.textContent = rewardText ?? `Reward +${fmt(r.reward)} coins${r.extras?.length ? ` · Bonus: ${r.extras.join(", ")}` : ""}`;
     const ad = $<HTMLButtonElement>("resultAd");
-    ad.hidden = !this.app.adsSupported || !onAd;
+    ad.hidden = !onAd;
     ad.disabled = false;
     ad.onclick = async () => {
       if (!onAd) return;
@@ -325,11 +334,11 @@ export class Screens {
     });
   }
 
-  // ---------- guaranteed rewarded choice (replaces the ad-funded random spin) ----------
+  // ---------- pick one of several options ----------
 
   choose(
-    options: { id: string; label: string; detail: string }[],
-    opts: { title: string; sub: string; cta: string } = { title: "Bonus reward", sub: "Pick exactly what you get, then watch a short optional ad.", cta: "▶ Watch ad" },
+    options: { id: string; label: string; detail: string; icon?: string }[],
+    opts: { title: string; sub: string; cta: string },
   ): Promise<string | null> {
     const dlg = $<HTMLDialogElement>("choiceDlg");
     $("choiceTitle").textContent = opts.title;
@@ -340,7 +349,7 @@ export class Screens {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "choice";
-        b.innerHTML = `<b>${o.label}</b><span>${o.detail}</span><em>${opts.cta}</em>`;
+        b.innerHTML = `${o.icon ? `<img src="assets/${o.icon}.webp" alt="">` : ""}<b>${o.label}</b><span>${o.detail}</span><em>${opts.cta}</em>`;
         b.addEventListener("click", () => { pick = o.id; dlg.close(); });
         return b;
       }));
@@ -360,7 +369,7 @@ export class Screens {
       parts.setAttribute("aria-pressed", String(s.asmrParticles));
       music.setAttribute("aria-pressed", String(s.asmrMusic));
       const world = WORLDS.find((w) => w.backdrop === s.bg);
-      $("asmrBg").textContent = world ? `${world.name} backdrop` : `Backdrop ${s.bg + 1}`;
+      $("asmrBg").textContent = world ? `${world.name} backdrop` : s.bg === 0 ? "Its own world" : `Plain ${s.bg}`;
       $("asmrSurface").textContent = `Surface ${s.surface + 1}`;
       $("asmrLight").textContent = ["Daylight", "Warm", "Night"][s.light];
     };

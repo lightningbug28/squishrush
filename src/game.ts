@@ -2,15 +2,16 @@
 import type { AudioEngine } from "./audio.ts";
 import { MACHINES, MATERIALS, PET_BY_ID, SPIN, SQUISHY_BY_ID, TUNING, type Material, type PetId, type Squishy, type SquishyId } from "./data.ts";
 import {
-  ability, chargeMeter, comboGrace, comboMult, comboTier, earn, frenzyAt, frenzyMult, frenzySecs, goldenChance, goldenMult,
+  MeterPace, ability, chargeMeter, comboGrace, comboMult, comboTier, earn, frenzyAt, frenzyMult, frenzySecs, goldenChance, goldenMult,
   holdChargeTime, live, masteryLevel, perfectMult, perfectWindow, perSecond, perSqueeze, petStage, pokeEvery, practiceHold, signatureMult,
 } from "./economy.ts";
 import { EXPRESSIONS, alphaMask, composeFace, type Expression } from "./faces.ts";
 import { Fx, type InnerDot, type TargetDot } from "./fx.ts";
-import { PET_STAGES, VARIANT_MODE, WORLD_BY_ID, type LabModId } from "./meta.ts";
+import { PET_STAGES, VARIANT_MODE, WORLDS, WORLD_BY_ID, type LabModId } from "./meta.ts";
 import { activeRecipe, addStat, maxStat } from "./progress.ts";
 import { MeshRenderer } from "./renderer.ts";
 import { GRID, SoftBody, type Touch } from "./softbody.ts";
+import { Scene } from "./scene.ts";
 import type { GameState } from "./state.ts";
 
 type Mode = "tap" | "hold" | "drag";
@@ -140,7 +141,10 @@ export class Game {
   /** A squishy equipped only for a challenge or trial (not saved). */
   temporary: SquishyId | null = null;
   inspect = false;
-  view = { w: 1, h: 1, dpr: 1, cx: 0, cy: 0, scale: 1 };
+  view = { w: 1, h: 1, dpr: 1, cx: 0, cy: 0, scale: 1, top: 0 };
+  private scene = new Scene(document.getElementById("scene")!);
+  private ui = Object.fromEntries(["hud", "actions", "goal", "plate", "propL", "propR", "linesL", "linesR"].map((id) => [id, document.getElementById(id)!])) as
+    Record<"hud" | "actions" | "goal" | "plate" | "propL" | "propR" | "linesL" | "linesR" | "rail" | "panel", HTMLElement>;
   private els: {
     stage: HTMLElement; gl: HTMLCanvasElement; fx: HTMLCanvasElement; shadow: HTMLElement;
     combo: HTMLElement; comboText: HTMLElement; comboMult: HTMLElement; comboFill: HTMLElement;
@@ -156,12 +160,15 @@ export class Game {
       golden: $("golden") as HTMLButtonElement, nameplate: $("nameplate"), signature: $("signature"),
       pet: $("pet") as HTMLImageElement, petWrap: $("petWrap"), petAcc: $("petAcc"), strip: $("machinesStrip"),
     };
+    this.ui.rail = document.querySelector<HTMLElement>(".rail")!;
+    this.ui.panel = document.querySelector<HTMLElement>(".panel")!;
     this.squishy = SQUISHY_BY_ID[state.equipped];
     this.body = new SoftBody(MATERIALS[this.squishy.material]);
     this.renderer = new MeshRenderer(this.els.gl);
     this.fx = new Fx(this.els.fx);
     this.applySettings();
-    new ResizeObserver(() => this.resize()).observe(this.els.stage);
+    const watch = new ResizeObserver(() => this.resize());
+    for (const el of [this.els.stage, this.ui.hud, this.ui.actions, this.ui.goal, this.ui.plate, this.ui.panel, document.getElementById("modeHud")!]) watch.observe(el);
     this.resize();
     this.bindInput();
     this.setPet(state.pet);
@@ -235,6 +242,15 @@ export class Game {
     const vars: [string, string][] = [["--wall", w.theme.wall], ["--wall-dot", w.theme.dot], ["--shelf", w.theme.shelf], ["--shelf-edge", w.theme.edge]];
     for (const [k, v] of vars) if (w.id === "toyShop") bs.removeProperty(k); else bs.setProperty(k, v);
     document.body.dataset.world = w.id;
+    for (const [el, side] of [[this.ui.propL, "l"], [this.ui.propR, "r"]] as const) (el as HTMLImageElement).src = `assets/prop_${w.id}_${side}.webp`;
+    this.showScene();
+  }
+
+  /** The toy's world. ASMR mode can swap it for a plain wall or a completed world. */
+  private showScene(): void {
+    const bg = WORLDS.find((w) => w.backdrop === this.state.settings.bg);
+    const own = !this.inspect || this.state.settings.bg === 0;
+    this.scene.show(own ? this.squishy.world : bg?.id ?? null);
   }
 
   /** ASMR backdrop + chapter theme via CSS classes on the stage. */
@@ -244,6 +260,7 @@ export class Game {
     st.dataset.light = String(s.light);
     document.body.dataset.bg = String(s.bg);
     document.body.dataset.surface = String(s.surface);
+    this.showScene();
   }
 
   private get variantMode(): number {
@@ -340,26 +357,93 @@ export class Game {
     return { x: 0, y: (this.bbox.t + this.bbox.b) / 2 };
   }
 
+  /** Fits the toy between the HUD and the action bar, then lines the scene, pet, props and name card up with it. */
   resize(): void {
     const r = this.els.stage.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, r.width), h = Math.max(1, r.height);
-    const shelfH = Math.min(h * 0.22, 140);
-    this.els.stage.style.setProperty("--shelf-h", `${shelfH}px`);
-    const scale = Math.min(w * 0.36, (h - shelfH * 0.35) * 0.4);
-    // Place the toy so its base sits on the shelf line.
-    const cy = h - shelfH * 0.55 - scale * this.body.pivotY;
-    this.view = { w, h, dpr, cx: w / 2, cy, scale };
+    const { hud, actions, goal, rail, plate, panel } = this.ui;
+    const shown = (el: HTMLElement) => { const b = el.getBoundingClientRect(); return b.height > 0 ? b : null; };
+    const tall = innerWidth / innerHeight < 1.1;
+    const top = Math.max(8, (shown(hud)?.bottom ?? r.top) - r.top);
+    const floor = (shown(actions)?.top ?? r.bottom - (this.inspect ? document.getElementById("asmrBar")!.offsetHeight + 16 : 20)) - r.top;
+    const plateH = this.inspect ? 0 : plate.offsetHeight;
+    const base = floor - plateH * 0.82 - Math.min(14, h * 0.015);
+    // Landscape: the menu and pet sit on the left, so the toy stands right of centre (clear of the panel).
+    const railBox = shown(rail);
+    const cx = tall || this.inspect ? w / 2 : Math.min(w * 0.62, (w + (railBox?.right ?? 0)) / 2 + w * 0.055);
+    // On phones the goal card spans the top, so the toy starts below it.
+    const roof = tall ? Math.max(top, (shown(goal)?.bottom ?? 0) - r.top) : top;
+    // Room for the hint / combo bar above the ears.
+    const run = tall ? shown(document.getElementById("modeHud")!) : null;
+    const sky = run ? run.bottom - r.top + 8 : roof + (this.inspect ? 4 : tall || h < 520 ? 40 : 44);
+    // Phones: the widest toys stop short of the menu buttons beside them.
+    const menu = (rail.firstElementChild?.getBoundingClientRect().right ?? r.left) - r.left + 3;
+    const scale = Math.max(40, Math.min((base - sky) / (this.bbox.b - this.bbox.t) * 0.97, tall ? Math.min(w * 0.44, (w / 2 - menu) / this.bbox.r) : Math.min((w - cx) * 0.9, h * 0.37)));
+    const cy = base - scale * this.body.pivotY;
+    this.view = { w, h, dpr, cx, cy, scale, top: roof };
+    const css = document.documentElement.style;
+    css.setProperty("--cx", `${cx}px`);
+    css.setProperty("--top", `${top}px`);
+    css.setProperty("--roof", `${roof}px`);
+    css.setProperty("--base", `${base}px`);
     this.renderer.resize(Math.round(w * dpr), Math.round(h * dpr));
     this.fx.resize(Math.round(w * dpr), Math.round(h * dpr), dpr);
-    // Pet sits on the shelf to the left of the toy.
-    const petSize = Math.max(44, scale * 0.55);
-    const baseY = cy + this.bbox.b * scale;
-    const petX = Math.max(petSize * 0.5 + 6, w / 2 + this.bbox.l * scale - petSize * 0.55);
-    const wrap = this.els.petWrap;
-    wrap.style.width = `${petSize}px`;
-    wrap.style.left = `${petX - petSize / 2}px`;
-    wrap.style.top = `${baseY - petSize * 0.95}px`;
+    const panelTop = shown(panel)?.top ?? innerHeight;
+    this.scene.layout({ x: r.left + cx, y: r.top + base + scale * (tall ? 0 : 0.03), w: innerWidth, h: tall ? Math.min(innerHeight, panelTop + 40) : innerHeight, tall });
+
+    css.setProperty("--toy-left", `${cx + this.bbox.l * scale}px`);
+    const left = cx + this.bbox.l * scale, right = cx + this.bbox.r * scale;
+    // Pet stands at the toy's front-left corner; a themed prop on each side when there's room.
+    const petSize = Math.max(48, scale * 0.8);
+    const petX = Math.max(petSize * 0.5 + 4, left - petSize * 0.24);
+    this.els.petWrap.style.width = `${petSize}px`;
+    this.els.petWrap.style.translate = `${petX - petSize / 2}px ${base - petSize * 0.9}px`;
+    const put = (el: HTMLElement, size: number, x: number, y: number) => {
+      el.hidden = this.inspect || x < 2 || x + size > w - 2;
+      el.style.width = `${size}px`;
+      el.style.transform = `translate(${x}px, ${y - size}px)`;
+    };
+    put(this.ui.propL, scale * 0.3, left - petSize * 0.85 - scale * 0.2, base + scale * 0.14);
+    put(this.ui.propR, scale * 0.42, right - scale * 0.06, base + scale * 0.09);
+    const line = scale * 0.27;
+    const head = cy + this.bbox.t * scale;
+    for (const [el, x, y] of [[this.ui.linesL, left - line * 0.35, head + scale * 0.15], [this.ui.linesR, right - line * 0.65, head + scale * 0.36]] as const) {
+      el.style.width = `${line}px`;
+      el.style.translate = `${x}px ${y}px`;
+    }
+  }
+
+  private lastLines = 0;
+  /** Comic action lines beside the toy on each squeeze. */
+  private popLines(): void {
+    if (this.calm || this.time - this.lastLines < 0.16) return;
+    this.lastLines = this.time;
+    for (const el of [this.ui.linesL, this.ui.linesR]) {
+      el.animate([{ opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1.05, offset: 0.3 }, { opacity: 1, scale: 1, offset: 0.6 }, { opacity: 0, scale: 1.08 }], { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    }
+  }
+
+  /** Squeeze from a key or the Bump button: same press, hold and release as touching the toy. */
+  pressVirtual(id: number): void {
+    if (this.pointers.has(id) || document.querySelector("dialog[open]")) return;
+    const y = this.bbox.b - 0.6;
+    const s = this.toScreen(0, y);
+    this.press(id, 0, y, s.x, s.y);
+  }
+
+  releaseVirtual(id: number, cancel = false): void {
+    if (this.pointers.has(id)) this.release(id, cancel);
+  }
+
+  private nextAuto = 0;
+  /** Auto: a gentle squeeze about every second. Pays like a pet's poke; builds no combo, mastery or spins. */
+  private autoSqueeze(): void {
+    if (!this.state.settings.auto || this.time < this.nextAuto) return;
+    this.nextAuto = this.time + 1.1;
+    if (this.inspect || this.suppressCoins || this.pointers.size > 0) return;
+    this.sidePress(1, 0.6, 0.14, -0.1);
+    this.reward("poke", 0.3, 0.3, 0.1, false);
   }
 
   private get pxScale(): number {
@@ -391,7 +475,7 @@ export class Game {
   /** Fixed spot above the head for milestone callouts. */
   get headSpot(): { x: number; y: number } {
     const p = this.toScreen(0, this.bbox.t);
-    return { x: p.x, y: Math.max(64, p.y - 26) };
+    return { x: p.x, y: Math.max(this.view.top + 40, p.y - 26) };
   }
 
   /** Spot beside the toy for the payout tally, clear of the face. */
@@ -413,6 +497,7 @@ export class Game {
   private bindInput(): void {
     const stage = this.els.stage;
     stage.addEventListener("pointerdown", (e) => {
+      if ((e.target as Element).closest("button, input, label, [role=button]")) return; // controls on top of the toy keep their clicks
       const p = this.toLocal(e);
       // Targets (bubbles, minis, air pockets) take priority over squeezing.
       if (this.tapTarget(p.px, p.py) || this.tapPocket(p.px, p.py)) { e.preventDefault(); return; }
@@ -445,11 +530,7 @@ export class Game {
       if (t !== document.body && t !== stage) return;
       if (document.querySelector("dialog[open]")) return;
       e.preventDefault();
-      if (!this.pointers.has(KEY_ID)) {
-        const y = this.bbox.b - 0.6;
-        const s = this.toScreen(0, y);
-        this.press(KEY_ID, 0, y, s.x, s.y);
-      }
+      this.pressVirtual(KEY_ID);
     });
     window.addEventListener("keyup", (e) => {
       if ((e.code === "Space" || e.code === "Enter") && this.pointers.has(KEY_ID)) {
@@ -457,6 +538,24 @@ export class Game {
         this.release(KEY_ID, false);
       }
     });
+    // Bump button: tap, or hold and let go, exactly like the toy itself.
+    const BUMP_ID = -2;
+    const bump = document.getElementById("bumpBtn")!;
+    bump.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      try { bump.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
+      this.pressVirtual(BUMP_ID);
+    });
+    for (const type of ["pointerup", "lostpointercapture"]) bump.addEventListener(type, () => this.releaseVirtual(BUMP_ID));
+    bump.addEventListener("pointercancel", () => this.releaseVirtual(BUMP_ID, true));
+    bump.addEventListener("contextmenu", (e) => e.preventDefault());
+    bump.addEventListener("keydown", (e) => {
+      if (e.code !== "Space" && e.code !== "Enter") return;
+      e.preventDefault();
+      if (!e.repeat) this.pressVirtual(BUMP_ID);
+    });
+    bump.addEventListener("keyup", () => this.releaseVirtual(BUMP_ID));
+    bump.addEventListener("blur", () => this.releaseVirtual(BUMP_ID, true));
     window.addEventListener("blur", () => { for (const id of [...this.pointers.keys()]) this.release(id, true); });
 
     this.els.golden.addEventListener("click", () => this.claimGolden());
@@ -622,7 +721,7 @@ export class Game {
     if (!this.inspect || s.settings.asmrParticles) {
       if (!small || this.coinCount % 2 === 0) this.fx.burst(mat.particle, at.x, at.y, small ? 1 : 6, small ? 140 : 250, this.particleColor(), 0.6, awayX);
     }
-    if (kind !== "poke") this.hopPet(false);
+    if (kind !== "poke") { this.hopPet(false); this.popLines(); }
     if (this.inspect) return;
 
     const moves = mat.moves;
@@ -729,7 +828,7 @@ export class Game {
       }
       if (kind === "stretch") addStat(s, "stretches");
       const points = kind === "perfect" ? SPIN.perfectPoints : kind === "stretch" ? SPIN.stretchPoints : 1;
-      if (chargeMeter(s, points)) this.hooks.spinEarned();
+      if (chargeMeter(s, this.meterPace.take(points))) this.hooks.spinEarned();
       this.gainPetXp(kind === "perfect" ? 3 : 1);
     }
 
@@ -1128,6 +1227,7 @@ export class Game {
     document.getElementById("asmrBar")!.hidden = !on;
     this.combo = 0;
     this.audio.musicMuted = on && !this.state.settings.asmrMusic;
+    this.showScene();
     requestAnimationFrame(() => this.resize());
   }
 
@@ -1159,8 +1259,11 @@ export class Game {
   }
 
   /** One frame. Also callable directly so the first frame can be drawn before the loop starts. */
+  private readonly meterPace = new MeterPace();
+
   tick(dt: number): void {
     this.time += dt;
+    this.meterPace.tick(dt);
     this.state.playSecs += dt;
     this.updatePointers(dt);
     this.updateCombo(dt);
@@ -1170,6 +1273,7 @@ export class Game {
       this.passiveSinceStroke += passive;
     }
     this.updateAmbient();
+    this.autoSqueeze();
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 6);
     this.body.update(this.has("slowMotion") ? dt * 0.5 : dt);
     this.body.compression(this.comp);

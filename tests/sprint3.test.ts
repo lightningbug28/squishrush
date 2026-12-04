@@ -176,7 +176,7 @@ describe("Squish Worlds (3.1) and Legendary variants (3.4)", () => {
     expect(got).toContain("dreamMix");
   });
 
-  it("completing a world grants a Legendary look, its backdrop and 3 spins, once", () => {
+  it("completing a world grants a Legendary look, and its backdrop, once", () => {
     const st = newState(0);
     st.expansions = 1;
     const ids = worldSquishies("candyland");
@@ -187,15 +187,13 @@ describe("Squish Worlds (3.1) and Legendary variants (3.4)", () => {
     st.ch.bubbleBurst = Array.from({ length: 6 }, (_, i) => levelSpec("bubbleBurst", i + 1).medals[2]);
     const candy = WORLDS.find((w) => w.id === "candyland")!;
     expect(worldObjectives(st, candy).every((o) => o.done)).toBe(true);
-    const spins = st.spins;
-    const r = checkWorlds(st, () => 0, 99);
+    const r = checkWorlds(st, () => 0);
     expect(r.map((x) => x.world.id)).toContain("candyland");
     const leg = r.find((x) => x.world.id === "candyland")!.legendary!;
     expect(ids).toContain(leg);
     expect(variantUnlocked(st, leg, "legendary")).toBe(true);
     expect(openBackdrops(st)).toContain(candy.backdrop);
-    expect(st.spins).toBeGreaterThanOrEqual(spins + 3);
-    expect(checkWorlds(st, () => 0, 99).find((x) => x.world.id === "candyland")).toBeUndefined();
+    expect(checkWorlds(st, () => 0).find((x) => x.world.id === "candyland")).toBeUndefined();
   });
 
   it("legendary looks are never earned by mastery; expedition tokens give them after the 5th expansion", () => {

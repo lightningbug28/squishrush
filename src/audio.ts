@@ -28,7 +28,7 @@ export class AudioEngine {
   private duckBus!: GainNode;
   private layers!: Record<Layer, GainNode>;
   private noise!: AudioBuffer;
-  private gates = { platform: true, paused: false, ad: false };
+  private gates = { platform: true, paused: false, ad: false, muted: false };
   private nextStep = 0;
   private step = 0;
   private intensity = 0;
@@ -79,7 +79,7 @@ export class AudioEngine {
   }
 
   private get audible(): boolean {
-    return this.gates.platform && !this.gates.paused && !this.gates.ad;
+    return this.gates.platform && !this.gates.paused && !this.gates.ad && !this.gates.muted;
   }
 
   setGate(gate: keyof typeof this.gates, value: boolean): void {
@@ -313,7 +313,8 @@ export class AudioEngine {
 
   /** Wheel peg click; brighter as the wheel slows so the last ticks are the most audible. */
   tick(slow = 0): void {
-    this.tone("square", 1700 + slow * 700, 900, 0.022, 0.001, 0.022, this.uiBus);
+    this.hiss(2600 + slow * 900, 1.6, 0.05 + slow * 0.05, 0.001, 0.018, undefined, this.uiBus);
+    this.tone("triangle", vary(520, 0.06), 210, 0.04 + slow * 0.04, 0.001, 0.03, this.uiBus);
   }
 
   /** Soft machine stroke, kept low so hand-play stays in front. */

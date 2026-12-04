@@ -3,14 +3,14 @@
 // "meaningful new goal" so pacing can be checked. Used by scripts/sim-late.ts and scripts/seed-save.mjs.
 import { MACHINES, SPIN, SQUISHIES, TUNING, UPGRADES, type SquishyId } from "../../src/data.ts";
 import {
-  buyMachine, buyUpgrade, canUnlock, challengeReward, comboMult, earn, frenzyMult, isMastered, machineCost, masteryLevel, perSecond,
+  MeterPace, buyMachine, buyUpgrade, canUnlock, chargeMeter, challengeReward, comboMult, earn, frenzyMult, isMastered, machineCost, masteryLevel, perSecond,
   perSqueeze, prestige, starsFromRun, upgradeCost, nextSquishy, worldOpen,
 } from "../../src/economy.ts";
 import * as exp from "../../src/expedition.ts";
 import { levelSpec, mulberry32 } from "../../src/levels.ts";
 import { CHALLENGES, LAB_MODS, RECIPES, WORLDS, type ChallengeId } from "../../src/meta.ts";
 import {
-  bestMedal, buyLabMod, buyStarUp, checkAchievements, checkLabUnlocks, checkWorlds, worldObjectives, grantVariantToken, labOpen, masteryBook, pendingSignatures, topLevel,
+  bestMedal, buyLabMod, buyStarUp, checkAchievements, checkLabUnlocks, checkSpinMilestones, checkWorlds, worldObjectives, grantVariantToken, labOpen, masteryBook, pendingSignatures, topLevel,
   unlockedVariantCount,
 } from "../../src/progress.ts";
 import { newState, type GameState } from "../../src/state.ts";
@@ -36,7 +36,7 @@ export const PLANS: Record<BotKind, BotPlan> = {
 };
 
 export interface Goal { t: number; what: string }
-export interface SimResult { kind: BotKind; state: GameState; goals: Goal[]; t: number; samples: { t: number; book: number; lifetime: number }[] }
+export interface SimResult { kind: BotKind; state: GameState; goals: Goal[]; spins: { t: number; from: string }[]; t: number; samples: { t: number; book: number; lifetime: number }[] }
 
 /**
  * Runs one bot for up to `maxSecs` of play, or until `stop(state)` returns true.
@@ -47,6 +47,10 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
   const rand = mulberry32(seed);
   const s = newState(0);
   const goals: Goal[] = [];
+  /** Spins earned, by source. The bot uses each one at once. */
+  const spins: { t: number; from: string }[] = [];
+  const spin = (t: number, from: string) => spins.push({ t, from });
+  const pace = new MeterPace();
   const goal = (t: number, what: string) => goals.push({ t, what });
   const samples: SimResult["samples"] = [];
   let combo = 0, frenzyLeft = 0, busyUntil = 0;
@@ -75,6 +79,7 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
       st.squeezes += 1;
       // A mix of gestures: some holds/perfects, stretches and pops, by playstyle.
       const r = rand();
+      if (chargeMeter(s, pace.take(r < 0.12 ? SPIN.perfectPoints : r < 0.18 ? SPIN.stretchPoints : 1))) { s.spins = 0; spin(t, "meter"); }
       if (r < 0.12) { st.holds += 1; st.perfects += 1; s.perfects += 1; st.risen += 1; }
       else if (r < 0.18) st.maxStretch += 1;
       else if (r < 0.24) st.pops += 1;
@@ -177,6 +182,7 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
     if (next && (next.cost - s.coins) / Math.max(1, income) < 15 * 60) return;
     const before = WORLDS.filter((w) => worldOpen(s, w.id)).length;
     prestige(s);
+    spin(t, "expansion");
     runStart = t;
     goal(t, `expansion ${s.expansions}`);
     if (WORLDS.filter((w) => worldOpen(s, w.id)).length > before) goal(t, `world open: ${WORLDS.filter((w) => worldOpen(s, w.id)).at(-1)!.name}`);
@@ -186,6 +192,7 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
 
   let t = 0;
   for (; t < maxSecs; t++) {
+    pace.tick(1);
     if (t >= busyUntil) {
       if (t % 60 < 60 * plan.busy) squeeze(Math.floor(plan.taps) + (rand() < plan.taps % 1 ? 1 : 0), t);
       else combo = Math.max(0, combo - TUNING.comboDecayPerSec);
@@ -203,9 +210,10 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
       // Each world objective ticked off in the collection is a goal too.
       const objDone = WORLDS.filter((w) => worldOpen(s, w.id)).reduce((n, w) => n + worldObjectives(s, w).filter((o) => o.done).length, 0);
       if (objDone > lastObjectives) { goal(t, `world objective (${objDone})`); lastObjectives = objDone; }
-      for (const r of checkWorlds(s, rand, SPIN.maxTokens)) goal(t, `world complete: ${r.world.name}`);
+      for (const r of checkWorlds(s, rand)) { spin(t, "world"); goal(t, `world complete: ${r.world.name}`); }
       for (const m of checkLabUnlocks(s)) goal(t, `lab unlock ${m}`); // toasted in game
-      for (const a of checkAchievements(s)) { s.spins = Math.min(SPIN.maxTokens, s.spins + 1); goal(t, `achievement ${a}`); }
+      for (const a of checkAchievements(s)) goal(t, `achievement ${a}`);
+      for (const _ of checkSpinMilestones(s)) spin(t, "milestone");
       if (plan.masteryHunter && min % 5 === 0) equipBest();
       const v = unlockedVariantCount(s);
       if (v > lastVariants) { goal(t, `variant (${v})`); lastVariants = v; }
@@ -219,7 +227,7 @@ export function simulate(kind: BotKind, maxSecs: number, seed = 1, onSecond?: (s
     if (onSecond && onSecond(s, t)) break;
   }
   s.lastSavedAt = 0;
-  return { kind, state: s, goals, t, samples };
+  return { kind, state: s, goals, spins, t, samples };
 }
 
 /** The longest stretch without a new goal between `from` and `to` seconds. */

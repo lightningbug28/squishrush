@@ -138,9 +138,12 @@ export class Fx {
     g.globalAlpha = Math.min(1, k * 4);
     // Back-out overshoot on each pop: quick swell, settle.
     const s = 1 + 0.28 * l.pop * l.pop;
-    g.font = `800 ${Math.round(l.size * s)}px ui-rounded, "Nunito", system-ui, sans-serif`;
-    g.lineWidth = Math.max(3, l.size * 0.22);
-    g.strokeStyle = "#4b3a46";
+    g.font = `800 ${Math.round(l.size * s)}px "Nunito Variable", "Nunito", system-ui, sans-serif`;
+    // Phones: long callouts shrink to fit between the menu buttons.
+    const room = (this.canvas.width / this.dpr) * 0.6, wide = g.measureText(l.text).width;
+    if (wide > room) g.font = g.font.replace(/[\d.]+px/, `${Math.floor((l.size * s * room) / wide)}px`);
+    g.lineWidth = Math.max(3, l.size * 0.2);
+    g.strokeStyle = "#4a1526";
     g.strokeText(l.text, l.x, l.y - l.rise);
     g.fillStyle = l.color;
     g.fillText(l.text, l.x, l.y - l.rise);
@@ -306,7 +309,7 @@ export class Fx {
       g.lineWidth = r.perfect ? 8 + Math.sin(r.t * 0.5) * 1.5 : 6;
       g.beginPath(); g.arc(r.x, r.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.progress); g.stroke();
       if (r.perfect) {
-        g.font = `900 15px ui-rounded, "Nunito", system-ui, sans-serif`;
+        g.font = `900 15px "Nunito Variable", "Nunito", system-ui, sans-serif`;
         g.fillStyle = "#4b3a46";
         g.fillText("NOW", r.x, r.y + 1);
       }
@@ -333,7 +336,7 @@ export class Fx {
           g.strokeStyle = "#ffc93c";
           g.lineWidth = 6;
           g.beginPath(); g.arc(c.x, c.y, r, 0, Math.PI * 2); g.stroke();
-          g.font = '900 22px ui-rounded, "Nunito", system-ui, sans-serif';
+          g.font = '900 22px "Nunito Variable", "Nunito", system-ui, sans-serif';
           g.lineWidth = 5; g.strokeStyle = "#4b3a46"; g.strokeText("LET GO!", c.x, c.y - r - 16);
           g.fillStyle = "#ffe08a"; g.fillText("LET GO!", c.x, c.y - r - 16);
           break;
@@ -344,7 +347,7 @@ export class Fx {
           const r = 16 + (ready ? 2 * Math.sin(t * 10) : 0);
           g.fillStyle = ready ? "#ffc93c" : "rgba(75,58,70,0.35)";
           g.beginPath(); g.arc(c.x, c.y, r, 0, Math.PI * 2); g.fill();
-          g.font = '900 13px ui-rounded, "Nunito", system-ui, sans-serif';
+          g.font = '900 13px "Nunito Variable", "Nunito", system-ui, sans-serif';
           g.fillStyle = ready ? "#4b3a46" : "#ffffff";
           g.fillText(ready ? "TAP" : "WAIT", c.x, c.y + 1);
           break;

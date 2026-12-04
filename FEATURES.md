@@ -1,8 +1,28 @@
-# Squish Rush: feature breakdown
+# Squishy Clicker: feature breakdown
 
-Squish Rush is a 2D squishy-toy clicker. You squeeze soft, jiggly toys to earn coins, then spend them on upgrades, machines, new squishies, pets and factory expansions. Short skill challenges, optional events, daily goals and a Squishy Lab give you more reasons to come back. One codebase builds three versions: standalone, CrazyGames and YouTube Playables.
+Squishy Clicker is a 2D squishy-toy clicker. You squeeze soft, jiggly toys to earn coins, then spend them on upgrades, machines, new squishies, pets and factory expansions. Short skill challenges, optional events, daily goals and a Squishy Lab give you more reasons to come back. One codebase builds three versions: standalone, CrazyGames and YouTube Playables.
 
 All numbers below come from `src/data.ts`, `src/meta.ts`, `src/economy.ts` and `src/progress.ts`.
+
+---
+
+## The main screen
+
+A painted scene fills the screen and everything else floats on it. Each world has its own place: Toy Shop (cherry-blossom meadow), Candyland, Ocean, Cosmic and Dreamland. The scene follows the equipped squishy, and the toy always stands on that world's mat.
+
+| Where | What it does |
+|---|---|
+| Coin pill | Coins and income per second |
+| Gem pill | Squish Stars. Opens the Expand tab |
+| Paw-heart pill | Squeezes with the current squishy. Opens it in the Collection |
+| Gift, calendar, trophy, gear | Squish Wheel (badge = free spins), daily goals, achievements, settings |
+| Next squishy card | Progress to the next toy |
+| Pets, Shop, Quests, Events | Pets, Collection, challenges, and the Events menu (challenges, ASMR, Lab, expedition) |
+| **Bump!** | Works exactly like touching the toy: tap, hold, let go on time |
+| **Auto** | On/off, saved. A gentle squeeze about every 1.1 s at 0.8× tap pay. Builds no combo, mastery or spins |
+| **Boosts** | Ad boosts where the platform has ads, plus the wheel. Shows the time left on a running boost |
+
+Phones show the shop at the bottom and put two menu buttons on each side of the toy. The heart, calendar and trophy buttons are hidden there; the same screens open from Shop and Quests. Layout lives in `src/main-screen.css`, scenes in `src/scene.ts`, and `npm run art` rebuilds all images from `art-src/`.
 
 ---
 
@@ -70,10 +90,10 @@ New abilities: Marshmallow ×1.5 on hold-and-release · Gumdrop +8 combo per str
 - Each world re-themes the stage (colours and backdrop decor) when you equip one of its squishies.
 - Opening a world grants its physical modifier as a free Lab mod: Candyland **Sticky**, Jelly Ocean **Tidal**, Cosmic **Zero-G**, Dreamland **Dream mix**.
 - Each world has 4–6 objectives (own its squishies, their signature runs, specific challenge Golds, Lab recipes, expeditions, adult pets, mastery).
-- **Completing a world** grants a **Legendary look** for one of its squishies, the world's backdrop for ASMR mode and 3 spins, with a "{World} complete!" message.
+- **Completing a world** grants a **Legendary look** for one of its squishies, the world's backdrop for ASMR mode and a free spin, with a "{World} complete!" message.
 
 - **Next-squishy card** (top left of the stage): shows the next reachable squishy, its material and a progress bar. Tap it to unlock once you can afford it.
-- **Unlocking:** equips the new squishy immediately, plays a celebration and gives **+1 free spin**. No ad is shown here.
+- **Unlocking:** equips the new squishy immediately, and plays a celebration.
 - **Optional trial:** watch an ad to try the next locked squishy for 3 minutes (10-minute cooldown).
 - **Fusion** *(Mega Factory)*: fuse a second owned squishy to add its ability on top of the equipped one.
 
@@ -143,7 +163,7 @@ Picked in the Collection, and drawn by the shader, so they need no extra art.
 - Six machines, from Tiny Squeezer (1/s, 75 coins) to Mini Factory (2.5K/s, 250K).
 - Costs grow ×1.15 per machine, and output doubles at 10/25/50/100/150/200 owned.
 - Your first of each machine visibly squeezes the toy. After that, a machine pumps every 2.6 s and shows grouped earnings.
-- **Optional ad: Overdrive.** Machines ×3 for 3 minutes (10-minute cycle).
+- **Optional ad (in Boosts):** 2× production for 5 minutes (12-minute cycle).
 
 ---
 
@@ -174,8 +194,8 @@ Open them with the trophy button. They unlock after about 120 squeezes, roughly 
   Points per action grow 15% per level, so scores keep climbing.
 - **Medals:** Bronze, Silver and Gold, with a personal best per level. Thresholds come from a scripted "good player" bot that uses the real scoring rules: each level's targets are the playtested level-1 targets scaled by how the bot does there compared with level 1 (`node scripts/challenge-bot.ts` prints the curves).
 - **Unlocking:** Gold opens the next level. Silver also opens it after 3 tries, so nobody gets stuck. There's no chapter gate any more.
-- **Rewards:** coins scale with your collection (the next squishy's price) and grow **linearly** with level (capped at level 60), never with machine income. Your first Bronze, Silver and Gold in each challenge give fixed collection rewards (a Lab mod, a variant, an egg shard plus a mod).
-- **Signature challenges:** every squishy has its own 35-second run built from its signature move, for example Pearl Popping (Boba), Spooky Stretch Course (Ghost) and Slide-Tap Chain (Penguin). It's offered right after you unlock the squishy, and you can start it from the Collection or the Goals tab. Your first Bronze gives that squishy's **Pastel variant** and a free spin.
+- **Rewards:** coins scale with your collection (the next squishy's price) and grow **linearly** with level (capped at level 60), never with machine income. Your first Bronze, Silver and Gold in each challenge give fixed collection rewards (a Lab mod, a variant, a pet shard plus a mod).
+- **Signature challenges:** every squishy has its own 35-second run built from its signature move, for example Pearl Popping (Boba), Spooky Stretch Course (Ghost) and Slide-Tap Chain (Penguin). It's offered right after you unlock the squishy, and you can start it from the Collection or the Goals tab. Your first Bronze gives that squishy's **Pastel variant**.
 - **Teaching:** your first Perfect Rush starts with 3 untimed practice holds; a big "LET GO!" ring shows the window. Perfect Rise shows a TAP / WAIT marker above the toy. Stretch Master shows where your stretch will score, and its first ring is untimed. Bubble Burst targets have thick rims and a lifespan ring. Sprint shows its variety bonus live.
 - **Results:** shows the gap to the next medal ("75 more for Bronze"), or "You were 6% from Gold!" when you're within 15%, and focuses **Retry**, which restarts with a 1-second countdown.
 - **Results screen:**
@@ -183,11 +203,9 @@ Open them with the trophy button. They unlock after about 120 squeezes, roughly 
   - **Optional ad · Double coins**
   - **Return to squishy**
 
-  Leaving it is one of only two places an interstitial ad can appear.
-
 ### Squish Expeditions (after the 2nd factory expansion)
 
-A 3–5 minute roguelite run, started from the Play menu (▷).
+A 3–5 minute roguelite run, started from the Events menu.
 1. Pick a squishy and a pet.
 2. Play **3 seeded stages**: a random challenge at a seed-chosen level (3–6), then +2 levels per stage. There's no back-to-back repeat, and Perfect Rise only appears for foam squishies.
 3. Between stages, **pick 1 of 3 perks**:
@@ -202,8 +220,8 @@ A 3–5 minute roguelite run, started from the Play menu (▷).
    | Frenzy Burst | Double points for the first 8 s of each stage |
 
 - **Scoring:** points only, normalised so Gold = 1,000 points per stage (capped at 2,000). Coins and income never matter, so a rich player and a new player score the same.
-- **Rewards:** 1 egg shard (2 at 2,400+ points) and an expedition token; every 3 tokens unlock a random variant. An optional ad gives one more shard, and finishing is an interstitial slot.
-- **Run state is separate from profile state:** the run (seed, stage, perks, points) is saved, so a crash or "Later" resumes it from the Play menu or the welcome-back screen. Abandoning discards it. Finished runs, your best score and tokens live in the profile.
+- **Rewards:** 1 pet shard (2 at 2,400+ points) and an expedition token; every 3 tokens unlock a random variant. An optional ad doubles the shards.
+- **Run state is separate from profile state:** the run (seed, stage, perks, points) is saved, so a crash or "Later" resumes it from the Events menu or the welcome-back screen. Abandoning discards it. Finished runs, your best score and tokens live in the profile.
 
 ---
 
@@ -220,43 +238,45 @@ After 3 minutes of play, an event starts every 2.5–4 minutes, unless you're in
 | Super stretch | Stretch onto 3 targets | 20 s each + 1 minute bonus |
 | Giant squishy | The toy grows ×1.35 and everything pays ×3 | ×3 coins |
 
+After an event, the Boosts menu can double what it earned for an optional ad, for 3 minutes.
+
 ---
 
 ## 8. Squish Wheel
 
-Open it with **✦**. Each slice's size matches its real odds, and the odds are listed.
+Open it with the gift button. Each slice's size and printed number are its real odds.
 
-### Getting spins (up to 5 stored)
+### Getting spins (up to 3 stored; older saves keep any extra)
 
 | Source | Spins |
 |---|---|
-| Spin meter: 1 point per squeeze, 3 per stretch, 6 per Perfect. Needs 120 points at first, +40 per later spin, up to 360 | +1 each time it fills |
+| Spin meter: 1 point per squeeze, 3 per stretch, 6 per Perfect. Needs 400 points, then 800, then 1,200 every time. It takes in 2 points a second on average, so fast tapping doesn't fill it faster | +1 each time it fills (about every 10–12 minutes of active play; the first two come sooner) |
 | Your first Perfect | +1 |
-| Each new squishy | +1 |
-| Each daily objective | +1 |
-| Each achievement | +1 |
-| Each expansion | +3 |
-| The weekly goal | +3 |
+| Every 5th squishy collected, every 5th fully mastered | +1 |
+| Each daily objective, the weekly goal | +1 |
+| Each Lab recipe, each completed world | +1 |
+| Each expansion | +1 |
+| Optional ad, when you're out of spins (5-minute cooldown) | +1 |
+
+With 3 spins stored, the meter waits at full and milestone spins become 10 golden squeezes.
 
 ### Prizes
 
 | Prize | Chance |
 |---|---|
-| 30 s of coins | 17% |
-| 90 s of coins | 13% |
-| 6 min of coins (jackpot) | 5% |
-| 10 golden squeezes | 10% |
-| Pet egg | 11% |
-| Lab mod (unlocks one you don't own) | 9% |
-| Variant (unlocks a locked Pastel/Glitter/Golden on an owned squishy) | 9% |
-| Instant Frenzy | 10% |
-| 2× income for 3 min | 10% |
-| Egg shard | 6% |
+| Pet shard (4 = a Rare+ egg) | 25% |
+| Double income for 3 minutes | 20% |
+| 10 golden squeezes | 15% |
+| Pet egg | 12% |
+| Squish Frenzy | 12% |
+| Cosmetic variant (the jackpot, if you own them all) | 10% |
+| 5-minute income jackpot | 6% |
 
-Most of the wheel is collection progress, not cash. In the Bedroom Workshop, any bonus coins (wheel, events, dailies) are capped at 40% of what's left on the next squishy, so luck can't skip collection milestones.
+In the Bedroom Workshop, any bonus coins (wheel, events, dailies) are capped at 40% of what's left on the next squishy, so luck can't skip collection milestones.
 
-- **Spin animation:** 2.4 s; after your first 3 spins you can skip it with a button or a tap.
-- **No ad-funded spins.** When you're out of spins, an optional ad lets you **choose a guaranteed reward**: 5 minutes of coins, 2× income for 5 minutes, or +1 egg shard (4 shards = a Rare+ egg).
+- **Spin:** 3 s. Pegs on the slice edges click and flick the sprung pointer. Skip any time with the button or by tapping the wheel.
+- **No staged near misses:** the result is rolled first, and the wheel stops at a random point inside that slice, the same distance from the edges for every prize.
+- **Win:** the other slices fade and the prize hops off the wheel into the reward line.
 
 ---
 
@@ -301,9 +321,9 @@ Factory Expansion trades your run for **Squish Stars**: `floor(√(coins earned 
 **What resets:**
 - **Kept:** squishies, pets, mastery, stars, Lab unlocks, medals.
 - **Reset:** coins, upgrades, machines.
-- **Bonus:** +3 spins.
+- **Bonus:** +1 spin.
 
-Each expansion moves you to the next chapter. Each chapter re-themes the room and adds something new:
+Each expansion moves you to the next chapter. Each chapter adds something new (the room colours only show on ASMR mode's plain backdrops):
 
 | Chapter | Unlocks |
 |---|---|
@@ -372,9 +392,9 @@ Mix up to **3 mods** on any squishy. Mods change feel only, never earnings. Some
 - **Daily:** three objectives a day, chosen from the date so everyone gets the same set, with no server needed. Only objectives you can do right now are rolled. Examples: perfects, stretches, Frenzies, medals, bubble pops, events, play 2 different challenges, beat a personal best, try a new Lab combination, your squishy's signature move 10–20 times, play a signature challenge, finish an expedition. Raw squeeze counts are gone.
   - Each objective pays **1 spin + 5 minutes of coins**, granted the moment it's done.
   - Missing days costs nothing, and there are no streaks.
-- **Weekly:** one goal per week, seeded from the date: earn 12 medals, gain 3 mastery levels, complete 5 expeditions (once unlocked) or unlock 3 variants. It pays a **Rare+ egg + 3 spins**.
+- **Weekly:** one goal per week, seeded from the date: earn 12 medals, gain 3 mastery levels, complete 5 expeditions (once unlocked) or unlock 3 variants. It pays a **Rare+ egg + 1 spin**.
 - **Welcome back:** shows **one** unfinished goal with a button that goes straight there, in this priority order: a medal you're within 15% of, an unplayed signature challenge, a squishy you can almost (or already) afford, your favourite squishy's mastery, a new challenge level. Offline coins are shown below it, and a saved expedition can be resumed.
-- **Achievements:** 20 of them, from "Squeeze 1,000 times" to "Reach the Cosmic Factory". Each gives +1 spin.
+- **Achievements:** 20 of them, from "Squeeze 1,000 times" to "Reach the Cosmic Factory". Each gives 10 golden squeezes.
 
 ---
 
@@ -399,21 +419,26 @@ Coins, combo and challenges are switched off. Leave with **Done** or Esc.
 
 ## 14. Ads (all optional; you can always continue without one)
 
-| Placement | Type | Reward or rule |
-|---|---|---|
-| Welcome back | Rewarded | Double offline earnings (an equal free Claim button is always shown) |
-| Challenge results | Rewarded | Double the challenge coins |
-| HUD after 5 minutes of play | Rewarded | 2× income for 5 minutes |
-| Machines tab | Rewarded | Overdrive: machines ×3 for 3 minutes |
-| Collection | Rewarded | 3-minute trial of the next squishy; +100 mastery |
-| Wheel (when out of spins) | Rewarded | Pick a guaranteed reward first, then watch |
-| Leaving challenge results, after an expansion | Interstitial | Only these two transitions |
+Every ad is a rewarded ad the player asks for. There are no interstitials.
 
-**Interstitial pacing:** never in the first 5 minutes, at least 5 minutes apart, never within 90 s of a rewarded ad, and never stacked.
+| Placement | Reward |
+|---|---|
+| Welcome back | 2× offline earnings |
+| Challenge results | 2× coins |
+| Boosts, for 3 minutes after an event | 2× what the event earned |
+| Expedition complete | 2× pet shards |
+| Boosts | 2× income for 5 minutes |
+| Boosts | 2× production for 5 minutes |
+| Squish Wheel, when out of spins | 1 free spin (5-minute cooldown) |
+| Collection | 3-minute trial of the next squishy; +100 mastery |
 
-**Removed:** the interstitial after unlocking a squishy, and ad-funded random spins.
+- **Where:** menus and result screens only, never the squeeze screen. The free choice has the same size and colour.
+- **New players:** no ad options in the first 5 minutes of play.
+- **Cooldown:** after any ad, every ad option hides for 90 seconds.
+- **Saying no:** an offer you pass on (welcome back, challenge, expedition) stays away for 10 minutes.
+- **No ads available** (blocker, portal setting, offline build): the options don't appear.
 
-After 2 failed ad requests, ad buttons hide for the session, because CrazyGames turns ads off during Basic Launch.
+After 2 failed ad requests, or at once if CrazyGames says ads are off (as in Basic Launch), ad buttons hide for the session.
 
 ---
 
@@ -487,7 +512,7 @@ After 2 failed ad requests, ad buttons hide for the session, because CrazyGames 
 - **Platforms:**
   - **YouTube:** cloud save via `loadData`/`saveData`, `onPause`/`onResume`, `isAudioEnabled`, `sendScore`.
   - **CrazyGames:** Data module, `gameplayStart`/`gameplayStop`, `muteAudio`, `happytime`.
-- **Bundle:** 441 KB total, about 80 KB gzipped before play starts, checked by `npm run check:bundle`.
+- **Bundle:** about 1.9 MB total (mostly the ten painted scenes, loaded one at a time), about 100 KB gzipped before play starts, checked by `npm run check:bundle`.
 
 ---
 
@@ -498,7 +523,7 @@ After 2 failed ad requests, ad buttons hide for the session, because CrazyGames 
 | `npm run dev` | Local play (`?fakeads=1` simulates ads) |
 | `npm run build` | Builds standalone, CrazyGames and YouTube |
 | `npm run check:bundle` | Platform bundle rules |
-| `npm test` | 68 tests: economy, saves, eggs, wheel, challenges, dailies, Lab, specializations, variants, pet unlocks, medals, Mastery Book, expansions, worlds, legendaries |
+| `npm test` | 72 tests: economy, saves, eggs, wheel, challenges, dailies, Lab, specializations, variants, pet unlocks, medals, Mastery Book, expansions, worlds, legendaries |
 | `npm run sim -- <taps/s> <minutes>` | First-session pacing |
 | `node scripts/gestures.ts` | Gesture balance per material at early, mid and late builds |
 | `node scripts/recovery.ts` | Material recovery times |

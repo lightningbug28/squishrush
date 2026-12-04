@@ -1,5 +1,5 @@
 // Pure meta-progression logic: challenges, variants, dailies, achievements, pet unlocks, specs, lab.
-import { PETS, SQUISHIES, SQUISHY_BY_ID, TUNING, type PetId, type SquishyId, type WorldId } from "./data.ts";
+import { PETS, SPIN, SQUISHIES, SQUISHY_BY_ID, TUNING, type PetId, type SquishyId, type WorldId } from "./data.ts";
 import { chapterOf, worldOpen, grantPet, isMastered, masteryLevel, nextSquishy, objectiveProgress, petStage, starPoints } from "./economy.ts";
 import { fmt } from "./format.ts";
 import { hash, levelSpec, mulberry32, type LevelSpec } from "./levels.ts";
@@ -171,6 +171,22 @@ export function bumpDaily(s: GameState, kind: DailyKind | WeeklyKind, amount = 1
 
 /** Sum of mastery levels over owned squishies (weekly "gain mastery levels"). */
 export const masteryLevelSum = (s: GameState) => s.owned.reduce((n, id) => n + masteryLevel(s.mastery[id]), 0);
+
+/**
+ * Major collection and mastery milestones that give a spin: every 5th squishy collected, every 5th fully mastered.
+ * The first check on a save only records where it stands, so old progress doesn't pay out at once.
+ */
+export function checkSpinMilestones(s: GameState): string[] {
+  const out: string[] = [];
+  const reached = { spinOwned: Math.floor(s.owned.length / SPIN.milestoneStep), spinMastered: Math.floor(s.owned.filter((id) => isMastered(s, id)).length / SPIN.milestoneStep) };
+  for (const key of ["spinOwned", "spinMastered"] as const) {
+    const before = s.stats[key];
+    s.stats[key] = Math.max(before ?? 0, reached[key]);
+    if (before === undefined || reached[key] <= before) continue;
+    out.push(`${reached[key] * SPIN.milestoneStep} squishies ${key === "spinOwned" ? "collected" : "fully mastered"}`);
+  }
+  return out;
+}
 
 // ---------- counters, metrics, achievements ----------
 
@@ -581,13 +597,12 @@ export function grantLegendary(s: GameState, ids: readonly SquishyId[], rand: ()
 
 export interface WorldReward { world: World; legendary: SquishyId | null }
 
-/** Completes worlds whose objectives are all done: a Legendary look, the world's backdrop and 3 spins. */
-export function checkWorlds(s: GameState, rand: () => number, maxSpins: number): WorldReward[] {
+/** Completes worlds whose objectives are all done: a Legendary look and the world's backdrop (the caller adds a spin). */
+export function checkWorlds(s: GameState, rand: () => number): WorldReward[] {
   const out: WorldReward[] = [];
   for (const w of WORLDS) {
     if (s.worldsDone.includes(w.id) || !worldComplete(s, w)) continue;
     s.worldsDone.push(w.id);
-    s.spins = Math.min(maxSpins, s.spins + 3);
     out.push({ world: w, legendary: grantLegendary(s, worldSquishies(w.id), rand) });
   }
   return out;

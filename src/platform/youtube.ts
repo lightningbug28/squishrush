@@ -21,7 +21,6 @@ interface YtGame {
     onResume(cb: () => void): () => void;
   };
   ads: {
-    requestInterstitialAd(): Promise<void>;
     requestRewardedAd(rewardId: string): Promise<boolean>;
   };
   engagement: { sendScore(score: { value: number }): Promise<void> };
@@ -36,7 +35,7 @@ let loaded = false;
 
 const platform: Platform = {
   id: "youtube",
-  adsSupported: true,
+  get adsSupported() { return sdk() !== null; },
   async init() {
     window.addEventListener("error", () => sdk()?.health.logError());
     window.addEventListener("unhandledrejection", () => sdk()?.health.logWarning());
@@ -75,22 +74,12 @@ const platform: Platform = {
   onResume(cb) { sdk()?.system.onResume(cb); },
   async rewarded(rewardId: string, hooks: AdHooks) {
     const y = sdk();
-    if (!y) return false;
+    if (!y) return "unavailable";
     hooks.started();
     try {
-      return await y.ads.requestRewardedAd(rewardId);
+      return (await y.ads.requestRewardedAd(rewardId)) ? "earned" : "closed";
     } catch {
-      return false;
-    }
-  },
-  async interstitial(hooks: AdHooks) {
-    const y = sdk();
-    if (!y) return;
-    hooks.started();
-    try {
-      await y.ads.requestInterstitialAd();
-    } catch {
-      /* unfilled or unavailable: carry on */
+      return "unavailable";
     }
   },
   submitScore(score) {

@@ -1,4 +1,4 @@
-# Squish Rush: retention roadmap
+# Squishy Clicker: retention roadmap
 
 **Goal:** a player with 10T coins still wants to beat their Stretch Master record, try a new Lab mix, run another expedition and chase a rare squishy. Progress should come from playing with the toys, not from buying machines and spinning the wheel.
 
@@ -348,7 +348,9 @@ Passive vs challenge-focused collection: worst 0.33× (pass, limit 2×).
 
 ---
 
-## Ads *(review §15; current rules stay)*
+## Ads *(review §15)*
+
+> **Replaced Dec 4:** interstitials are gone and the wheel has an ad-funded free spin. See FEATURES.md §14.
 
 | Placement | Type | Change |
 |---|---|---|

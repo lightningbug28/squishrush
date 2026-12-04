@@ -45,6 +45,7 @@ export function composeFace(body: CanvasImageSource, face: Face, expr: Expressio
       case "dot": g.arc(x, eyeY, e * 0.72, 0, Math.PI * 2); g.fill(); break;
       case "bean": g.ellipse(x, eyeY, e * 0.62, e * 0.95, 0, 0, Math.PI * 2); g.fill(); break;
       case "wide": g.arc(x, eyeY, e * 1.0, 0, Math.PI * 2); g.fill(); break;
+      case "joy": g.lineWidth = lw * 1.25; g.arc(x, eyeY + e * 0.5, e * 1.0, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); g.lineWidth = lw; break;
       case "tiny": g.arc(x, eyeY, e * 0.5, 0, Math.PI * 2); g.fill(); break;
       case "sleepy":
         g.arc(x, eyeY - e * 0.4, e * 0.9, Math.PI * 0.15, Math.PI * 0.85);
@@ -139,6 +140,29 @@ export function composeFace(body: CanvasImageSource, face: Face, expr: Expressio
           g.fill();
         }
         break;
+      case "laugh": {
+        // Cat lip with an open, tongue-out smile below it.
+        g.moveTo(cx - m * 0.85, my);
+        g.quadraticCurveTo(cx - m * 0.75, my + m * 1.75, cx, my + m * 1.75);
+        g.quadraticCurveTo(cx + m * 0.75, my + m * 1.75, cx + m * 0.85, my);
+        g.quadraticCurveTo(cx + m * 0.4, my + m * 0.3, cx, my);
+        g.quadraticCurveTo(cx - m * 0.4, my + m * 0.3, cx - m * 0.85, my);
+        g.closePath();
+        g.fill();
+        g.save();
+        g.clip();
+        g.fillStyle = "#f2708c";
+        g.beginPath();
+        g.ellipse(cx, my + m * 1.65, m * 0.62, m * 0.75, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        g.beginPath();
+        g.moveTo(cx - m * 1.1, my - m * 0.15);
+        g.quadraticCurveTo(cx - m * 0.55, my + m * 0.5, cx, my - m * 0.05);
+        g.quadraticCurveTo(cx + m * 0.55, my + m * 0.5, cx + m * 1.1, my - m * 0.15);
+        g.stroke();
+        break;
+      }
       case "smile": g.arc(cx, my - m * 0.6, m * 0.9, Math.PI * 0.2, Math.PI * 0.8); g.stroke(); break;
       case "grin": g.arc(cx, my - m * 1.1, m * 1.5, Math.PI * 0.25, Math.PI * 0.75); g.stroke(); break;
       case "dot": g.ellipse(cx, my, m * 0.35, m * 0.45, 0, 0, Math.PI * 2); g.fill(); break;

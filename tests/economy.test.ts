@@ -1,11 +1,11 @@
-import { SQUISHIES } from "../src/data.ts";
 import { describe, expect, it } from "vitest";
-import { MACHINES, PET_BY_ID, PET_MAX_LEVEL, TUNING, WHEEL } from "../src/data.ts";
+import { MACHINES, PET_BY_ID, PET_MAX_LEVEL, SQUISHIES, TUNING, WHEEL } from "../src/data.ts";
 import {
-  bulkCost, buyMachine, chargeMeter, earn, hatchEgg, machineCost, maxAffordable, meterTarget, offlineEarnings, perSecond, prestige,
+  MeterPace, addSpins, bulkCost, buyMachine, chargeMeter, earn, hatchEgg, machineCost, maxAffordable, meterTarget, offlineEarnings, perSecond, prestige,
   rollWheel, sliceAngles, starsFromRun,
 } from "../src/economy.ts";
 import { fmt } from "../src/format.ts";
+import { checkSpinMilestones } from "../src/progress.ts";
 import { newState, parseSave, serialize } from "../src/state.ts";
 
 describe("costs", () => {
@@ -78,6 +78,15 @@ describe("offline earnings", () => {
 });
 
 describe("save parsing", () => {
+  it("keeps the mute switch and a chosen Legendary look", () => {
+    const s = newState(0);
+    s.settings.muted = true;
+    s.variant.bunny = "legendary";
+    const back = parseSave(serialize(s), 0)!;
+    expect(back.settings.muted).toBe(true);
+    expect(back.variant.bunny).toBe("legendary");
+  });
+
   it("round-trips a state", () => {
     const s = newState(123);
     s.coins = 4567;
@@ -171,6 +180,42 @@ describe("pets, eggs and the wheel", () => {
     expect(chargeMeter(s, 1)).toBe(true);
     expect(s.spins).toBe(1);
     expect(meterTarget(s)).toBeGreaterThan(first);
+  });
+
+  it("banks at most 3 spins, keeps older bigger banks, and the meter waits while full", () => {
+    const s = newState(0);
+    expect(addSpins(s, 5)).toBe(3);
+    expect(chargeMeter(s, 5000)).toBe(false);
+    s.spins = 2;
+    expect(chargeMeter(s, 0)).toBe(true); // the waiting spin arrives
+    s.spins = 5;
+    expect(parseSave(serialize(s), 0)!.spins).toBe(5);
+    expect(addSpins(s, 1)).toBe(0);
+    expect(s.spins).toBe(5);
+  });
+
+  it("meter points follow time played, not tapping speed", () => {
+    const fill = (perSec: number) => {
+      const pace = new MeterPace();
+      let total = 0;
+      for (let i = 0; i < 600; i++) { pace.tick(1); for (let k = 0; k < perSec; k++) total += pace.take(1); }
+      return total;
+    };
+    expect(fill(10)).toBeLessThan(fill(2) * 1.1);
+  });
+
+  it("milestone spins ignore progress made before the first check", () => {
+    const s = newState(0);
+    s.owned.push(...SQUISHIES.slice(1, 12).map((q) => q.id));
+    expect(checkSpinMilestones(s)).toEqual([]);
+    s.owned.push(...SQUISHIES.slice(12, 15).map((q) => q.id));
+    expect(checkSpinMilestones(s)).toHaveLength(1);
+    expect(checkSpinMilestones(s)).toEqual([]);
+  });
+
+  it("wheel odds are whole percentages", () => {
+    expect(WHEEL.reduce((a, w) => a + w.weight, 0)).toBe(100);
+    expect(Object.fromEntries(WHEEL.map((w) => [w.id, w.weight]))).toEqual({ shard: 25, boost: 20, golden: 15, egg: 12, frenzy: 12, variant: 10, jackpot: 6 });
   });
 
   it("loads a version-1 save without pets or spins", () => {

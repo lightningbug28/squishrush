@@ -1,4 +1,5 @@
 import "./style.css";
+import "./main-screen.css";
 import platform from "virtual:platform";
 import { AudioEngine } from "./audio.ts";
 import {
@@ -19,13 +20,33 @@ import { Screens } from "./screens.ts";
 import { newState, parseSave, serialize, type GameState } from "./state.ts";
 import { Ui, type App } from "./ui.ts";
 import type { AdHooks } from "./platform/types.ts";
-import { WheelView, hatchSequence, oddsText } from "./wheel.ts";
+import { WheelView, hatchSequence, oddsList } from "./wheel.ts";
 
 const AUTOSAVE_SECS = 10;
-/** Ad pacing: no interstitials in the first 5 minutes, at least 5 minutes apart, never right after a rewarded ad. */
-const INTERSTITIAL_GAP_MS = 5 * 60_000;
-const AFTER_REWARDED_MS = 90_000;
+/** Every ad is optional and asked for by the player. After one, no ad option shows anywhere for this long. */
+const AD_COOLDOWN_MS = 90_000;
+/** An offer the player passed on stays away for this long. */
+const AD_REST_MS = 10 * 60_000;
+/** No ad options at all until the player has had this much time with the game. */
+const AD_MIN_PLAY_SECS = 300;
+/** How long the Boosts menu keeps the "double your event coins" option. */
+const EVENT_DOUBLE_MS = 3 * 60_000;
 const TRIAL_MS = 3 * 60_000;
+
+/** The game runs in a frame on a longer page: the wheel, arrow keys and long presses must not reach that page. */
+function keepPageStill(): void {
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.addEventListener("wheel", (e) => {
+    for (let el = e.target as Element | null; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (/^(Arrow|Page|Home|End)/.test(e.key) && (t === document.body || t.id === "stage")) e.preventDefault();
+  });
+}
 
 /** Serialised writes: one in flight at a time, latest state wins, never older over newer. */
 class Saver {
@@ -81,6 +102,7 @@ async function boot(): Promise<void> {
   const saver = new Saver(state, canSave);
   const audio = new AudioEngine();
   audio.setVolumes(state.settings.sfx, state.settings.music);
+  audio.setGate("muted", state.settings.muted);
   audio.setGate("platform", platform.audioEnabled());
   platform.onAudioChange((on) => audio.setGate("platform", on));
 
@@ -95,18 +117,17 @@ async function boot(): Promise<void> {
   let progressClock = 0;
   let inGameplay = false;
   let adActive = false;
-  let lastInterstitial = bootTime;
-  let lastRewardedAt = 0;
   let trialUntil = 0;
   let labPreviewUntil = 0;
   const hintEl = $("hint");
   let taps = 0;
   let didDrag = false;
-  const finePointer = matchMedia("(pointer: fine)").matches;
+  const device = platform.deviceType();
+  const hasKeyboard = device ? device === "desktop" : matchMedia("(pointer: fine)").matches;
 
   const showHint = () => {
     hintEl.textContent = [
-      finePointer ? "Tap the squishy! (Space works too)" : "Tap the squishy!",
+      hasKeyboard ? "Tap the squishy! (Space works too)" : "Tap the squishy!",
       "Hold until it shakes, then let go!",
       "Now drag it to stretch!",
     ][state.hints] ?? "";
@@ -118,20 +139,26 @@ async function boot(): Promise<void> {
   const daily = (kind: DailyKind | WeeklyKind, n = 1, key?: string) => {
     for (const i of prog.bumpDaily(state, kind, n, key)) {
       if (i === -1) {
-        state.spins = Math.min(SPIN.maxTokens, state.spins + 3);
-        ui.toast("Weekly goal complete! Rare+ egg and 3 free spins");
+        ui.toast(`Weekly goal complete! Rare+ egg and ${giveSpin()}`);
         void openEgg("rare");
       } else {
-        state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
+        const spin = giveSpin();
         const coins = eco.bonusCoins(state, Date.now(), 5);
         eco.earn(state, coins);
         prog.addStat(state, "dailies");
-        ui.toast(`Daily objective done! +1 spin, +${fmt(coins)} coins`);
+        ui.toast(`Daily objective done! ${spin[0].toUpperCase()}${spin.slice(1)}, +${fmt(coins)} coins`);
         audio.golden();
       }
       saver.soon();
     }
   };
+
+  /** A milestone spin. With a full bank it becomes golden squeezes, so nothing earned is lost. */
+  function giveSpin(): string {
+    if (eco.addSpins(state, 1)) return "+1 free spin";
+    state.goldenTaps += SPIN.goldenBonus;
+    return `+${SPIN.goldenBonus} golden squeezes (spins full)`;
+  }
 
   const onGesture = (ev: GestureEvent) => {
     modes.onGesture(ev);
@@ -156,7 +183,7 @@ async function boot(): Promise<void> {
     gesture: onGesture,
     firstPerfect: () => {
       metric("firstPerfect");
-      state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
+      giveSpin();
       state.hints = didDrag ? 3 : 2;
       showHint();
       ui.toast(`Free spin earned! ${eco.TOASTIE_PERFECTS - 1} more perfects unlock Toastie`);
@@ -165,7 +192,7 @@ async function boot(): Promise<void> {
     },
     spinEarned: () => {
       audio.golden();
-      ui.toast("Free spin ready! Tap ✦");
+      ui.toast("Free spin ready! Tap the gift");
       ui.refresh();
       saver.soon();
     },
@@ -196,31 +223,43 @@ async function boot(): Promise<void> {
     }
   };
 
-  /** Rewarded ad with a guaranteed, stated reward. Resolves true if earned. */
-  const rewarded = async (rewardId: string): Promise<boolean> => {
-    const ok = await runAd((h) => platform.rewarded(rewardId, h));
-    if (ok) lastRewardedAt = Date.now();
-    else {
-      noteAdFailure();
-      ui.toast("No ad available right now. Try again later.");
-    }
-    return ok;
-  };
-
-  // Rewarded buttons that never pay out get games rejected (CrazyGames Basic Launch disables ads),
-  // so after repeated failures stop offering them for this session.
+  // Buttons that never pay out get games rejected, so after repeated "no ad" answers they stay hidden this session.
   let adFailures = 0;
-  const noteAdFailure = () => {
-    if (++adFailures >= 2) app.adsSupported = false;
+
+  /** Whether any ad option may be on screen right now. */
+  const adsReady = () => platform.adsSupported && state.playSecs >= AD_MIN_PLAY_SECS && adFailures < 2 && !adActive && Date.now() >= state.adReadyAt;
+  /** Offers the game shows by itself (after an event, a run, time away) also respect an earlier "no". */
+  const canOffer = (kind: string) => adsReady() && Date.now() >= (state.adRest[kind] ?? 0);
+  const passOn = (kind: string) => { state.adRest[kind] = Date.now() + AD_REST_MS; saver.soon(); };
+
+  /** Plays an ad the player asked for. Resolves true if the reward was earned. */
+  const rewarded = async (rewardId: string): Promise<boolean> => {
+    if (!adsReady()) return false;
+    const result = await runAd((h) => platform.rewarded(rewardId, h));
+    if (result === "unavailable") {
+      adFailures += 1;
+      ui.toast("No ad available right now. Try again later.");
+    } else {
+      adFailures = 0;
+      state.adReadyAt = Date.now() + AD_COOLDOWN_MS;
+      saver.soon();
+    }
+    ui.refresh();
+    return result === "earned";
   };
 
-  /** Only at genuine transitions (challenge results, expansions). Never stacked after a rewarded ad. */
-  const maybeInterstitial = async () => {
-    const now = Date.now();
-    if (!platform.adsSupported || now - lastInterstitial < INTERSTITIAL_GAP_MS || now - lastRewardedAt < AFTER_REWARDED_MS) return;
-    lastInterstitial = now;
-    await runAd((h) => platform.interstitial(h));
-  };
+  /** The last event's coins can be doubled from the Boosts menu. Ad buttons never sit on the squeeze screen itself. */
+  let eventDouble = { name: "", worth: 0, until: 0 };
+
+  async function doubleEvent(): Promise<void> {
+    const { worth } = eventDouble;
+    eventDouble.until = 0;
+    if (!(await rewarded("event-double-coins"))) return;
+    eco.earn(state, worth);
+    game.celebrate(`+${fmt(worth)}`);
+    ui.toast(`Doubled! +${fmt(worth)} coins`);
+    void saver.flush();
+  }
 
   /** CrazyGames gameplayStart/Stop follow whether the player is in the squish screen. */
   function syncActivity(): void {
@@ -245,7 +284,7 @@ async function boot(): Promise<void> {
 
   const app: App = {
     state,
-    adsSupported: platform.adsSupported,
+    get adsReady() { return adsReady(); },
     playSignature(id: SquishyId) {
       closeDialogs();
       trialUntil = 0;
@@ -280,7 +319,6 @@ async function boot(): Promise<void> {
       if (state.owned.includes(id) || (!earned && state.coins < sq.cost) || !eco.canUnlock(state, sq)) { audio.denied(); return; }
       if (!earned) state.coins -= sq.cost;
       state.owned.push(id);
-      state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
       metric("firstSquishy");
       platform.celebrate();
       platform.reportProgress((state.owned.length / SQUISHIES.length) * 100);
@@ -290,7 +328,6 @@ async function boot(): Promise<void> {
       audio.fanfare();
       await game.equip(id);
       saver.soon();
-      // A new squishy is a moment of excitement: no interstitial here.
       // Offer the signature challenge straight away, so the new toy gets played before the next purchase.
       // Not for the very first earned squishy (seconds into the game): the core squeeze comes first, and
       // its signature run waits in the Goals tab and the collection.
@@ -298,7 +335,7 @@ async function boot(): Promise<void> {
       const pick = await ui.message({
         title: earned ? `You earned ${sq.name}!` : `${sq.name} joined your collection!`,
         art: `assets/squishy_${id}.webp`,
-        body: `<p>${sq.blurb} <b>${sq.abilityText}.</b></p><p>All income +${TUNING.collectionBonus * 100}% · <b>+1 free spin</b></p><p>${sq.name}'s move: ${eco.materialSignature(id)}</p>
+        body: `<p>${sq.blurb} <b>${sq.abilityText}.</b></p><p>All income +${TUNING.collectionBonus * 100}%</p><p>${sq.name}'s move: ${eco.materialSignature(id)}</p>
           ${offerSig ? `<p>Try <b>${SIGNATURE_CHALLENGE[id].name}</b>, a ${prog.signatureSpec(id).secs}-second signature challenge. Clear it for the Pastel look.</p>` : ""}`,
         actions: offerSig ? [{ id: "ok", label: "Squeeze it!", cls: "alt" }, { id: "sig", label: "Signature challenge" }] : [{ id: "ok", label: "Squeeze it!" }],
       });
@@ -327,7 +364,7 @@ async function boot(): Promise<void> {
       const ok = await ui.message({
         title: "Expand your factory?",
         body: `<p>You will earn</p><strong>★ ${fmt(gain)} Squish Stars</strong><p>+${fmt(gain * TUNING.starBonus * 100)}% income forever, plus stars to spend on specializations.</p>
-          <ul><li>Keep: squishies, pets, mastery, stars, star upgrades, lab</li><li>Reset: coins, upgrades, machines</li><li>Bonus: 3 free spins</li>${headLine}
+          <ul><li>Keep: squishies, pets, mastery, stars, star upgrades, lab</li><li>Reset: coins, upgrades, machines</li><li>Bonus: 1 free spin</li>${headLine}
           ${!moving && unlock && unlock.ready && unlock.at === state.expansions + 1 ? `<li>Unlocks: <b>${unlock.name}</b> (${unlock.text})</li>` : ""}
           ${moving ? `<li>Next chapter: <b>${nextCh.name}</b> (${nextCh.unlocks.join(", ")})</li>` : ""}${state.expansions === 0 ? "<li>New: golden coins drift by. Tap them!</li>" : ""}</ul>`,
         actions: [{ id: "no", label: "Not yet", cls: "alt" }, { id: "yes", label: "Expand!" }],
@@ -335,6 +372,7 @@ async function boot(): Promise<void> {
       if (ok !== "yes") return;
       await modes.abort();
       eco.prestige(state);
+      giveSpin();
       metric("firstExpansion");
       applyChapterTheme();
       game.applySettings();
@@ -349,7 +387,19 @@ async function boot(): Promise<void> {
           ${moving ? `<p>Unlocked: ${CHAPTERS[eco.chapterOf(state)].unlocks.join(" · ")}</p>` : ""}<p>Spend stars in the Expand tab.</p>`,
         actions: [{ id: "ok", label: "Back to squishing" }],
       });
-      await maybeInterstitial();
+    },
+    async openBoosts() {
+      const now = Date.now();
+      const list: { id: string; label: string; detail: string; icon: string }[] = [];
+      if (app.adsReady && now < eventDouble.until) list.push({ id: "event", label: `Double your ${eventDouble.name} coins: +${fmt(eventDouble.worth)}`, detail: "Watch a short optional ad", icon: "ui_double" });
+      if (app.adsReady && now >= state.boostReadyAt) list.push({ id: "income", label: "2× income for 5 min", detail: "Watch a short optional ad", icon: "coin" });
+      if (app.adsReady && now >= state.overdriveReadyAt && Object.values(state.machines).some((n) => n > 0)) list.push({ id: "machines", label: "2× production for 5 min", detail: "Watch a short optional ad", icon: "ui_gear" });
+      list.push({ id: "wheel", label: "Squish Wheel", detail: state.spins > 0 ? `${state.spins} free spin${state.spins > 1 ? "s" : ""} ready` : "Squeeze to charge your next free spin", icon: "ui_wheel" });
+      const pick = await screens.choose(list, { title: "Boosts", sub: "Give your factory a push.", cta: "Go" });
+      if (pick === "event") void doubleEvent();
+      if (pick === "income") void app.watchBoost();
+      if (pick === "machines") void app.overdrive();
+      if (pick === "wheel") app.openWheel();
     },
     async watchBoost() {
       if (await rewarded("income-boost-2x-5min")) {
@@ -360,18 +410,18 @@ async function boot(): Promise<void> {
         ui.toast("2× income for 5 minutes!");
         audio.golden();
         void saver.flush();
-      } else state.boostReadyAt = Date.now() + 60_000;
+      }
       ui.refresh();
     },
     settingsChanged() {
       audio.setVolumes(state.settings.sfx, state.settings.music);
+      audio.setGate("muted", state.settings.muted);
       game.applySettings();
       saver.soon();
     },
     openWheel() {
       closeDialogs();
-      wheelResult.textContent = "";
-      wheelResult.classList.remove("show");
+      if (!wheelBusy) { wheel.reset(); wheelResult.innerHTML = "<small>The number on each slice is its real chance.</small>"; wheelResult.classList.remove("show"); }
       renderWheelButtons();
       wheelDlg.showModal();
     },
@@ -421,11 +471,11 @@ async function boot(): Promise<void> {
       saver.soon();
     },
     async overdrive() {
-      if (!(await rewarded("machine-overdrive-3x-3min"))) return;
+      if (!(await rewarded("machine-boost-2x-5min"))) return;
       const now = Date.now();
-      state.overdriveUntil = now + 3 * 60_000;
+      state.overdriveUntil = now + TUNING.overdriveSecs * 1000;
       state.overdriveReadyAt = state.overdriveUntil + 7 * 60_000;
-      ui.toast("Machines ×3 for 3 minutes!");
+      ui.toast("2× production for 5 minutes!");
       audio.golden();
       ui.refresh();
       saver.soon();
@@ -451,7 +501,10 @@ async function boot(): Promise<void> {
   };
 
   ui = new Ui(app);
-  window.addEventListener("pointerdown", () => audio.unlock(), { capture: true });
+  // iOS only lets audio start from touchend or click.
+  for (const type of ["pointerdown", "touchend", "click", "keydown"]) window.addEventListener(type, () => audio.unlock(), { capture: true, passive: true });
+  keepPageStill();
+  if (platform.id === "youtube") $("muteRow").remove(); // Playables have their own mute button
   if (import.meta.env.DEV) Object.assign(window, { __squish: { game, state, ui, app, get modes() { return modes; } } });
 
   // ---------- challenges & events ----------
@@ -461,15 +514,19 @@ async function boot(): Promise<void> {
     challengeDone: (r) => {
       if (r.kind === "expedition") { expStageDone?.(r); expStageDone = null; } else void finishChallenge(r);
     },
-    eventDone: (id, reward) => {
+    eventDone: (id, reward, worth) => {
       eco.earn(state, reward);
       prog.addStat(state, "events");
       daily("events");
       const name = EVENTS.find((e) => e.id === id)!.name;
       if (reward >= 1) {
         game.celebrate(`+${fmt(reward)}`);
-        ui.toast(`${name} complete! +${fmt(reward)} coins`);
       }
+      const double = worth >= 1 && adsReady();
+      if (double) eventDouble = { name, worth, until: Date.now() + EVENT_DOUBLE_MS };
+      const tell = double && canOffer("event");
+      if (tell) passOn("event"); // mention it once, then not again for a while
+      if (reward >= 1) ui.toast(`${name} complete! +${fmt(reward)} coins${tell ? ". Double it in Boosts" : ""}`);
       saver.soon();
     },
   });
@@ -488,8 +545,7 @@ async function boot(): Promise<void> {
       if (r.medal >= 1 && !state.sigDone.includes(r.squishy)) {
         state.sigDone.push(r.squishy);
         if (!prog.variantUnlocked(state, r.squishy, "pastel")) state.variantGrants.push(`${r.squishy}:pastel`);
-        state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
-        extras.push(`${SQUISHY_BY_ID[r.squishy].name} Pastel variant`, "+1 free spin");
+        extras.push(`${SQUISHY_BY_ID[r.squishy].name} Pastel variant`);
       }
     }
     for (let m = 1; m <= (r.kind === "level" ? r.medal : 0); m++) {
@@ -498,7 +554,7 @@ async function boot(): Promise<void> {
       state.stats[key] = 1;
       if (m === 1) { const mod = prog.grantLabToken(state, Math.random); if (mod) extras.push(`Lab mod: ${LAB_BY_ID[mod].name}`); }
       if (m === 2) { const v = prog.grantVariantToken(state, Math.random); if (v) extras.push(`${SQUISHY_BY_ID[v.id].name} ${v.v} variant`); }
-      if (m === 3) { state.eggShards += 1; extras.push("Egg shard"); const mod = prog.grantLabToken(state, Math.random); if (mod) extras.push(`Lab mod: ${LAB_BY_ID[mod].name}`); }
+      if (m === 3) { state.eggShards += 1; extras.push("Pet shard"); const mod = prog.grantLabToken(state, Math.random); if (mod) extras.push(`Lab mod: ${LAB_BY_ID[mod].name}`); }
     }
     r.extras = extras;
     prog.addStat(state, "challenges");
@@ -513,14 +569,14 @@ async function boot(): Promise<void> {
     audio.reveal(Math.max(0, r.medal));
     progressCheck();
     void saver.flush();
-    const choice = await screens.results(r, async () => {
-      if (!(await rewarded("challenge-double-coins"))) return false;
-      eco.earn(state, r.reward);
-      saver.soon();
-      return true;
-    });
-    // Results → squishy is a genuine transition: the one natural interstitial slot.
-    await maybeInterstitial();
+    const offered = r.reward >= 1 && canOffer("challenge");
+    let doubled = false;
+    const choice = await screens.results(r, offered ? async () => {
+      doubled = await rewarded("challenge-double-coins");
+      if (doubled) { eco.earn(state, r.reward); saver.soon(); }
+      return doubled;
+    } : null);
+    if (offered && !doubled) passOn("challenge");
     if (choice === "next") { void modes.startChallenge(r.id, r.level + 1, { quick: true }); return; }
     if (choice !== "again") return;
     metric("firstChallengeRetry");
@@ -604,26 +660,28 @@ async function boot(): Promise<void> {
       const total = run.score;
       const reward = exp.completeExpedition(state, Math.random);
       if (!reward) return;
+      state.eggShards += reward.shards;
       metric("firstExpedition");
       daily("expedition");
       platform.celebrate();
       audio.fanfare();
       void saver.flush();
       const lines = [
-        `${reward.shards} egg shard${reward.shards > 1 ? "s" : ""}${total >= 2400 ? " (2,400+ points bonus)" : ""}`,
+        `${reward.shards} pet shard${reward.shards > 1 ? "s" : ""}${total >= 2400 ? " (2,400+ points bonus)" : ""}`,
         reward.variant ? `Expedition tokens: ${SQUISHY_BY_ID[reward.variant.id].name} ${reward.variant.v} variant unlocked!` : `Expedition token ${state.exp.tokens}/${EXPEDITION.tokensPerVariant} toward a variant`,
       ];
-      const actions = [{ id: "ok", label: "Collect", cls: app.adsSupported ? "alt" : "" }];
-      if (app.adsSupported) actions.push({ id: "ad", label: "▶ Watch ad · +1 more shard", cls: "ad" });
+      const actions = [{ id: "ok", label: "Collect", cls: "" }];
+      const offered = canOffer("expedition");
+      if (offered) actions.push({ id: "ad", label: `▶ Optional ad · 2× shards (${reward.shards * 2})`, cls: "ad" });
       const pick = await ui.message({
         title: reward.best ? "New best expedition!" : "Expedition complete!",
         body: `<strong>${fmt(total)} points</strong><p>Best ${fmt(state.exp.best)} · ${state.exp.done} completed</p><ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`,
         actions,
       });
-      for (let i = 0; i < reward.shards; i++) await addShard();
-      if (pick === "ad" && (await rewarded("expedition-extra-shard"))) await addShard();
+      if (offered && pick !== "ad") passOn("expedition");
+      const doubled = pick === "ad" && (await rewarded("expedition-double-shards"));
+      await addShards(doubled ? reward.shards : 0);
       void saver.flush();
-      await maybeInterstitial();
     } finally {
       expRunning = false;
       if (state.pet !== homePet) { state.pet = homePet; game.setPet(homePet); }
@@ -635,71 +693,83 @@ async function boot(): Promise<void> {
   const wheelResult = $("wheelResult");
   const wheelSpinBtn = $<HTMLButtonElement>("wheelSpin");
   const wheelAdBtn = $<HTMLButtonElement>("wheelAd");
-  const wheelSkipBtn = $<HTMLButtonElement>("wheelSkip");
   const wheel = new WheelView($("wheelHost"), audio);
-  $("wheelOdds").textContent = oddsText();
-  let pendingFrenzy = false;
+  $("wheelOdds").innerHTML = oddsList();
+  let wheelBusy = false; // from the press until the prize is handed over
 
   function renderWheelButtons(): void {
-    const now = Date.now();
-    const busy = wheel.spinning;
-    wheelSpinBtn.disabled = busy || state.spins <= 0;
-    wheelSpinBtn.textContent = state.spins > 0 ? `Spin! (${state.spins} free)` : "No free spins yet";
-    wheelAdBtn.hidden = !(app.adsSupported && state.spins <= 0 && now >= state.adSpinReadyAt);
-    wheelAdBtn.disabled = busy;
-    wheelSkipBtn.hidden = !(busy && state.spinsDone > SPIN.skipAfter);
-    $("wheelMeter").textContent = `Next free spin: ${Math.floor(state.spinMeter)}/${eco.meterTarget(state)} squeeze points (perfects count ×${SPIN.perfectPoints})`;
+    const turning = wheel.spinning;
+    wheelSpinBtn.disabled = !turning && (wheelBusy || state.spins <= 0);
+    wheelSpinBtn.textContent = turning ? "Skip" : state.spins > 0 ? `Spin! (${state.spins} free)` : "No free spins yet";
+    wheelSpinBtn.classList.toggle("alt", turning);
+    wheelAdBtn.hidden = wheelBusy || state.spins > 0 || !app.adsReady || Date.now() < state.adSpinReadyAt;
+    wheelSpinBtn.hidden = !wheelAdBtn.hidden; // out of spins: the meter below says so
+    const target = eco.meterTarget(state);
+    $("wheelMeter").style.setProperty("--p", String(Math.min(1, state.spinMeter / target)));
+    $("wheelMeterText").textContent = state.spins >= SPIN.maxTokens ? "Spins full" : `Next free spin ${Math.floor(state.spinMeter)}/${target}`;
+  }
+
+  function showPrize(slice: WheelSlice): void {
+    wheelResult.innerHTML = `<img src="assets/${slice.icon}.webp" alt="" width="60" height="60"><b>${slice.label}!</b>`;
+    wheelResult.classList.add("show");
+    const img = wheelResult.querySelector("img")!;
+    const a = wheel.winIcon?.getBoundingClientRect(), b = img.getBoundingClientRect();
+    if (!a?.width || !b.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // The picture hops off the wheel into the prize card.
+    const dx = a.x + a.width / 2 - b.x - b.width / 2, dy = a.y + a.height / 2 - b.y - b.height / 2;
+    img.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})`, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      { transform: `translate(${dx * 0.8}px, ${dy * 0.8 - 14}px) scale(1.5)`, offset: 0.4, easing: "cubic-bezier(0.5, 0, 0.75, 0.6)" },
+      { transform: "scale(1.12, 0.86)", offset: 0.8, easing: "ease-out" },
+      { transform: "none" },
+    ], 620);
   }
 
   async function spin(): Promise<void> {
-    if (wheel.spinning || state.spins <= 0) return;
+    if (wheelBusy || state.spins <= 0) return;
+    wheelBusy = true;
     state.spins -= 1;
     state.spinsDone += 1;
     metric("firstSpin");
-    const index = eco.rollWheel(Math.random);
-    wheelResult.textContent = "";
+    const slice = WHEEL[eco.rollWheel(Math.random)];
     wheelResult.classList.remove("show");
+    wheelResult.textContent = "";
     void saver.flush(); // the spin is spent; save before the result so reloading can't re-roll
-    const anim = wheel.animateTo(index, SPIN.spinMs);
+    const anim = wheel.animateTo(WHEEL.indexOf(slice), SPIN.spinMs);
     renderWheelButtons();
     await anim;
-    const text = await applyPrize(WHEEL[index]);
-    wheelResult.textContent = text;
-    wheelResult.classList.add("show");
+    showPrize(slice);
+    renderWheelButtons();
+    if (slice.prize.kind === "egg" && wheelDlg.open) await new Promise((r) => setTimeout(r, 900)); // see the win before the egg opens
+    const text = await applyPrize(slice);
+    wheelResult.querySelector("b")!.textContent = text;
+    wheelBusy = false;
     renderWheelButtons();
     ui.refresh();
     void saver.flush();
   }
 
-  /** The ad option on the wheel is a guaranteed reward the player picks first, never a random spin. */
-  async function bonusChoice(): Promise<void> {
-    const now = Date.now();
-    const coins = eco.bonusCoins(state, now, 3);
-    const pick = await screens.choose([
-      { id: "coins", label: `+${fmt(coins)} coins`, detail: "Coins right now" },
-      { id: "boost", label: "2× income for 5 min", detail: "Stacks with any active boost" },
-      { id: "shard", label: "+1 egg shard", detail: `${state.eggShards}/${SPIN.shardsPerEgg} toward a guaranteed Rare+ egg` },
-    ]);
-    if (!pick || !(await rewarded(`wheel-bonus-${pick}`))) { renderWheelButtons(); return; }
+  /** One free spin for an optional ad. The odds are on screen, right under the wheel. */
+  async function adSpin(): Promise<void> {
+    if (wheelBusy || !(await rewarded("wheel-free-spin"))) { renderWheelButtons(); return; }
     state.adSpinReadyAt = Date.now() + SPIN.adCooldownSecs * 1000;
-    if (pick === "coins") { eco.earn(state, coins); game.celebrate(`+${fmt(coins)}`); }
-    if (pick === "boost") state.boostUntil = Math.max(Date.now(), state.boostUntil) + 5 * 60_000;
-    if (pick === "shard") await addShard();
-    audio.golden();
-    renderWheelButtons();
-    ui.refresh();
+    state.spins += 1;
     void saver.flush();
+    ui.refresh();
+    await spin();
   }
 
-  async function addShard(): Promise<void> {
-    state.eggShards += 1;
-    if (state.eggShards >= SPIN.shardsPerEgg) {
+  async function addShards(n: number): Promise<void> {
+    state.eggShards += n;
+    if (state.eggShards < SPIN.shardsPerEgg) ui.toast(`Pet shard ${state.eggShards}/${SPIN.shardsPerEgg}`);
+    while (state.eggShards >= SPIN.shardsPerEgg) {
       state.eggShards -= SPIN.shardsPerEgg;
-      ui.toast("4 shards: a Rare+ egg!");
+      ui.toast("4 pet shards: a Rare+ egg!");
       await openEgg("rare");
-    } else ui.toast(`Egg shard ${state.eggShards}/${SPIN.shardsPerEgg}`);
+    }
   }
 
+  let pendingFrenzy = false;
   async function applyPrize(slice: WheelSlice): Promise<string> {
     const now = Date.now();
     const p = slice.prize;
@@ -720,26 +790,20 @@ async function boot(): Promise<void> {
         audio.golden();
         return `2× income for ${p.minutes} minutes!`;
       case "frenzy":
-        pendingFrenzy = true;
         audio.fanfare();
+        if (!wheelDlg.open) { game.startFrenzy(); return "Squish Frenzy!"; }
+        pendingFrenzy = true;
         return "Squish Frenzy! Close the wheel and squeeze!";
       case "egg":
         audio.fanfare();
         await openEgg(p.minRarity);
         return "You hatched a pet!";
       case "shard":
-        await addShard();
-        return `Egg shard! ${state.eggShards}/${SPIN.shardsPerEgg}`;
-      case "labToken": {
-        const mod = prog.grantLabToken(state, Math.random);
-        if (!mod) return applyPrize(WHEEL.find((w) => w.id === "coins-m")!);
-        metric("firstLab");
-        audio.fanfare();
-        return `Lab mod unlocked: ${LAB_BY_ID[mod].name}! Try it in the Squishy Lab`;
-      }
+        await addShards(1);
+        return `Pet shard! ${state.eggShards}/${SPIN.shardsPerEgg}`;
       case "variantToken": {
         const v = prog.grantVariantToken(state, Math.random);
-        if (!v) return applyPrize(WHEEL.find((w) => w.id === "coins-m")!);
+        if (!v) return applyPrize(WHEEL.find((w) => w.id === "jackpot")!);
         metric("firstVariant");
         audio.fanfare();
         return `${SQUISHY_BY_ID[v.id].name} ${v.v} variant unlocked! Pick it in the Collection`;
@@ -780,11 +844,11 @@ async function boot(): Promise<void> {
     ui.refresh();
   }
 
-  wheelSpinBtn.addEventListener("click", () => void spin());
-  wheelAdBtn.addEventListener("click", () => void bonusChoice());
-  wheelSkipBtn.addEventListener("click", () => wheel.skip());
-  $("wheelHost").addEventListener("click", () => { if (wheel.spinning && state.spinsDone > SPIN.skipAfter) wheel.skip(); });
+  wheelSpinBtn.addEventListener("click", () => { if (wheel.spinning) wheel.skip(); else void spin(); });
+  wheelAdBtn.addEventListener("click", () => void adSpin());
+  $("wheelHost").addEventListener("click", () => wheel.skip());
   wheelDlg.addEventListener("close", () => {
+    wheel.skip();
     if (pendingFrenzy) {
       pendingFrenzy = false;
       game.startFrenzy();
@@ -799,10 +863,10 @@ async function boot(): Promise<void> {
     game.body.impulse(1.2);
     if (recipe) {
       metric("firstRecipe");
-      state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
+      const spin = giveSpin();
       game.celebrate(recipe.name);
       audio.fanfare();
-      ui.toast(`Recipe discovered: ${recipe.name}! +1 free spin`);
+      ui.toast(`Recipe discovered: ${recipe.name}! ${spin}`);
       void saver.flush();
     } else saver.soon();
   }
@@ -810,7 +874,6 @@ async function boot(): Promise<void> {
   // ---------- secondary screens ----------
   screens = new Screens({
     state,
-    get adsSupported() { return app.adsSupported; },
     startChallenge: (id: ChallengeId, level: number) => { closeDialogs(); trialUntil = 0; void modes.startChallenge(id, level); },
     startSignature: (id: SquishyId) => app.playSignature(id),
     startExpedition: () => void runExpedition(),
@@ -843,6 +906,7 @@ async function boot(): Promise<void> {
       if (game.squishy.id !== state.equipped) void game.equip(state.equipped);
     },
     featuredLabel: (id: ChallengeId) => modes.featuredLabel(id),
+    toast: (text: string) => ui.toast(text),
     openAsmr: () => void app.inspect(state.equipped),
   });
   window.addEventListener("keydown", (e) => {
@@ -885,9 +949,14 @@ async function boot(): Promise<void> {
     }
     if (prog.ensureDaily(state, Date.now())) ui.toast("New daily objectives are in!");
     for (const name of prog.checkAchievements(state)) {
-      state.spins = Math.min(SPIN.maxTokens, state.spins + 1);
-      ui.toast(`Achievement: ${name}! +1 free spin`);
+      state.goldenTaps += SPIN.goldenBonus;
+      ui.toast(`Achievement: ${name}! +${SPIN.goldenBonus} golden squeezes`);
       audio.fanfare();
+      saver.soon();
+    }
+    for (const what of prog.checkSpinMilestones(state)) {
+      ui.toast(`${what}! ${giveSpin()}`);
+      audio.golden();
       saver.soon();
     }
     for (const pet of prog.checkPetUnlocks(state)) {
@@ -899,7 +968,7 @@ async function boot(): Promise<void> {
     }
     // Worlds: completing every objective grants a Legendary look, the world's backdrop and spins.
     if (!modes.run && !adActive && !document.querySelector("dialog[open]")) {
-      for (const r of prog.checkWorlds(state, Math.random, SPIN.maxTokens)) {
+      for (const r of prog.checkWorlds(state, Math.random)) {
         const leg = r.legendary ? SQUISHY_BY_ID[r.legendary].name : null;
         platform.celebrate();
         audio.fanfare();
@@ -907,9 +976,9 @@ async function boot(): Promise<void> {
         void ui.message({
           title: `${r.world.name} complete!`,
           body: `<p>Every ${r.world.name} objective is done.</p><ul>${leg ? `<li><b>Legendary ${leg}</b>: an animated look with sparkles</li>` : ""}
-            <li>The <b>${r.world.name} backdrop</b> for the ASMR room</li><li><b>+3 free spins</b></li></ul>`,
+            <li>The <b>${r.world.name} backdrop</b> for the ASMR room</li><li><b>${giveSpin()}</b></li></ul>`,
           actions: [{ id: "ok", label: "Wonderful!" }],
-        }).then(() => maybeInterstitial());
+        });
         break; // one celebration at a time
       }
     }
@@ -963,6 +1032,7 @@ async function boot(): Promise<void> {
     if (activityClock > 0.25) {
       activityClock = 0;
       syncActivity();
+      if (wheelDlg.open) renderWheelButtons(); // ad and meter states change with time
       if (trialUntil && Date.now() > trialUntil && !modes.run) {
         trialUntil = 0;
         ui.toast("Trial over. Unlock it in the Collection!");
@@ -1006,6 +1076,12 @@ async function boot(): Promise<void> {
   });
 
   game.tick(0);
+  // Lay the biggest dialog out once behind the boot screen: the first text layout (fonts, symbols) is the slow part.
+  ui.renderCollection();
+  const warm = $("collectionDlg");
+  warm.style.cssText = "display:block;visibility:hidden";
+  void warm.offsetHeight;
+  warm.style.cssText = "";
   $("boot").remove();
   game.start();
   showHint();
@@ -1018,12 +1094,15 @@ async function boot(): Promise<void> {
   // Welcome back: one purposeful goal first, offline earnings below it (with an equally prominent free claim).
   const away = eco.offlineEarnings(state, Date.now());
   const hasCoins = away.secs >= 60 && away.coins >= 1;
+  // Banked before the dialog, in the same save that moves lastSavedAt: a refresh can neither lose them nor pay twice.
+  if (!isNew && hasCoins) { eco.earn(state, away.coins); void saver.flush(); }
   const goal = isNew ? null : prog.pickReturnGoal(state);
   if (!isNew && (hasCoins || goal || state.exp.run)) {
+    const offerDouble = hasCoins && canOffer("offline");
     const actions: { id: string; label: string; cls?: string }[] = [];
     if (hasCoins) {
-      actions.push({ id: "claim", label: `Claim ${fmt(away.coins)}`, cls: app.adsSupported || goal ? "alt" : "" });
-      if (app.adsSupported) actions.push({ id: "double", label: `▶ Watch ad · Claim ${fmt(away.coins * 2)}`, cls: "ad" });
+      actions.push({ id: "claim", label: `Claim ${fmt(away.coins)}`, cls: goal ? "alt" : "" });
+      if (offerDouble) actions.push({ id: "double", label: `▶ Optional ad · Claim ${fmt(away.coins * 2)}`, cls: "ad" });
     } else actions.push({ id: "claim", label: "Just squish", cls: "alt" });
     if (state.exp.run) actions.push({ id: "exp", label: `Resume expedition (stage ${Math.min(EXPEDITION.stages, state.exp.run.stage + 1)})`, cls: goal ? "alt" : "" });
     if (goal) actions.push({ id: "goal", label: goal.button });
@@ -1034,8 +1113,9 @@ async function boot(): Promise<void> {
     });
     if (hasCoins) {
       let gain = away.coins;
+      if (offerDouble && choice !== "double") passOn("offline");
       if (choice === "double" && (await rewarded("offline-earnings-double"))) gain *= 2;
-      eco.earn(state, gain);
+      eco.earn(state, gain - away.coins);
       ui.toast(`+${fmt(gain)} coins${choice === "goal" || choice === "exp" ? " collected" : ""}`);
     }
     if (choice === "exp") void runExpedition();

@@ -1,4 +1,4 @@
-# Squish Rush
+# Squishy Clicker
 
 A 2D squishy clicker for YouTube Playables and CrazyGames. You squeeze a soft-body toy (tap, hold or drag) to earn coins. Coins buy upgrades, machines, new squishies and factory expansions.
 
@@ -44,7 +44,9 @@ npm run art              # art-src/*.png → public/assets/*.webp (keys out the 
 **CrazyGames (`dist/crazygames`)**
 - Uses SDK v3 with `init`. `loadingStart`/`loadingStop` wrap the boot. `gameplayStart` fires when the squish screen is active and `gameplayStop` whenever a dialog or ad is open.
 - Progress is saved through the Data module. Select the Progress Save option when you submit.
-- `muteAudio` overrides the in-game volume. Midgame ads are requested only after a squishy unlock or a factory expansion. Rewarded ads pay out only on `adFinished`, and after two failed requests the rewarded buttons stay hidden for the session (ads are off during Basic Launch).
+- `muteAudio` overrides the in-game sound. The mute switch is in Settings.
+- Rewarded ads only, and they pay out only on `adFinished`. If the SDK says ads are off (Basic Launch, kids or offline mode, ad blockers), every ad button disappears and the game plays in full without them.
+- `submission/` holds the covers, videos and store text. Zip the contents of `dist/crazygames` to upload the game.
 - `happytime` fires on unlocks and expansions.
 
 ## Content systems
@@ -57,15 +59,17 @@ See [FEATURES.md](FEATURES.md) for the full breakdown. In short:
 
 ## Squish Wheel and pets
 
-- **Free spins** come from the spin meter (squeezes fill it, perfects count 6x), your first perfect release, every new squishy (+1) and every factory expansion (+3). With no free spins left, there's an opt-in "Watch ad · Free spin" on a 4-minute cooldown.
+- **Free spins** come from the spin meter (squeezes fill it, with diminishing pay for very fast tapping), your first perfect release, factory expansions, daily objectives and one-time milestones. When you have none left, the wheel offers one for an optional ad, with a cooldown.
 - **Odds are honest.** Each slice's angle matches its probability, and the odds are listed under the wheel. Coin prizes scale with current income (CrazyGames' reward-scaling advice). Nothing can be bought, so there's no paid randomness.
 - **Pets** (6, Common to Legendary) hatch from wheel eggs. You're guaranteed an Epic or better within 8 eggs and a Legendary by the 25th. Duplicates level a pet up, to Lv 5.
 - **Reset all progress** is in Settings, behind a confirmation screen. Sound settings are kept.
 
 ## Ads
 
-- Rewarded: "2× income for 5 min" in the HUD (after 40 squeezes, with a cooldown) and "double offline earnings" on the welcome-back screen. Both always offer an equal free option.
-- Interstitial: after the squishy-unlock and factory-expansion screens close. Never in the first 3 minutes, and at least 3 minutes apart.
+- Every ad is optional and the player asks for it. There are no interstitials.
+- Ad options live in menus and result screens only, never on the squeeze screen: Boosts (2× income, 2× production, double your last event), the wheel, challenge and expedition results, the welcome-back screen and the Collection.
+- None appear in the first 5 minutes of play or for 90 seconds after an ad. An offer the player passes on stays away for 10 minutes.
+- The free choice always has the same size and colour as the ad choice.
 
 ## Art
 

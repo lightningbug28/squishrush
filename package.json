@@ -1,5 +1,5 @@
 {
-  "name": "squish-rush",
+  "name": "squishy-clicker",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames",
     "build:youtube": "tsc --noEmit && vite build --mode youtube",
     "preview": "vite preview --mode standalone",
-    "art": "node scripts/process-art.mjs",
+    "art": "node scripts/process-art.mjs && node scripts/process-ui.mjs",
     "sim": "node scripts/sim.ts",
     "test": "vitest run",
     "check:bundle": "node scripts/check-bundle.mjs",
@@ -20,6 +20,7 @@
     "seed-saves": "node scripts/seed-save.mjs"
   },
   "devDependencies": {
+    "@fontsource-variable/nunito": "^5.3.0",
     "sharp": "^0.34.0",
     "typescript": "^5.9.0",
     "vite": "^7.0.0",

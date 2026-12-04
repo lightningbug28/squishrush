@@ -3,7 +3,7 @@
 // except through the reward callbacks.
 import type { AudioEngine } from "./audio.ts";
 import { SQUISHY_BY_ID, type SquishyId } from "./data.ts";
-import { bonusCoins, challengeReward, live, resetLiveTuning } from "./economy.ts";
+import { bonusCoins, challengeReward, live, perSecond, resetLiveTuning } from "./economy.ts";
 import { fmt } from "./format.ts";
 import type { Game, GestureEvent, Target } from "./game.ts";
 import { levelSpec, score, sprintSequence, type LevelSpec, type SprintGesture } from "./levels.ts";
@@ -47,7 +47,8 @@ export interface RunOptions {
 
 export interface ModeHooks {
   challengeDone(r: ChallengeResult): void;
-  eventDone(id: EventId, reward: number): void;
+  /** `reward` is still to be paid; `worth` is what the event earned in total, including boosted income already paid. */
+  eventDone(id: EventId, reward: number, worth: number): void;
   /** True while a dialog or ad is up (events must not start then). */
   busy(): boolean;
 }
@@ -91,6 +92,10 @@ interface Ev {
   id: EventId;
   t: number;
   reward: number;
+  /** Extra income from a multiplier event (already paid as it happened). */
+  boosted: number;
+  /** Lifetime coins when the event began. */
+  from: number;
   done: Set<string>;
   hits: number;
   ring: Target | null;
@@ -459,7 +464,7 @@ export class Modes {
 
   private startEvent(id: EventId): void {
     const def = EVENTS.find((e) => e.id === id)!;
-    const ev: Ev = { id, t: def.secs, reward: 0, done: new Set(), hits: 0, ring: null, rings: 0 };
+    const ev: Ev = { id, t: def.secs, reward: 0, boosted: 0, from: this.state.lifetimeEarned, done: new Set(), hits: 0, ring: null, rings: 0 };
     this.ev = ev;
     document.body.classList.add("event");
     this.hud.root.hidden = false;
@@ -538,6 +543,7 @@ export class Modes {
     const e = this.ev!;
     const def = EVENTS.find((x) => x.id === e.id)!;
     e.t -= dt;
+    if (live.machineMult > 1) e.boosted += perSecond(this.state, Date.now()) * (1 - 1 / live.machineMult) * dt;
     this.hud.fill.style.transform = `scaleX(${Math.max(0, e.t / def.secs)})`;
     if (e.id === "superStretch" && !e.ring && e.rings < 3) {
       e.ring = this.ringAround(1.15);
@@ -556,13 +562,14 @@ export class Modes {
     if (!e) return;
     this.ev = null;
     document.body.classList.remove("event");
+    if (live.payMult > 1) e.boosted = (this.state.lifetimeEarned - e.from) * (1 - 1 / live.payMult);
     live.machineMult = 1;
     live.payMult = 1;
     this.game.zoomTarget = 1;
     this.game.targets = [];
     this.hud.root.hidden = true;
     this.nextEventAt = this.clock + EVENT_GAP.min + Math.random() * (EVENT_GAP.max - EVENT_GAP.min);
-    if (report) this.hooks.eventDone(e.id, e.reward);
+    if (report) this.hooks.eventDone(e.id, e.reward, e.reward + e.boosted);
   }
 
   // ---------- shared ----------

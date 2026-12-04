@@ -6,9 +6,12 @@ export interface AdHooks {
   started(): void;
 }
 
+/** "closed" = the player left the ad early (no reward); "unavailable" = there was no ad to show. */
+export type AdResult = "earned" | "closed" | "unavailable";
+
 export interface Platform {
   readonly id: "standalone" | "crazygames" | "youtube";
-  /** Whether this platform can show ads at all in this environment. */
+  /** Whether ads can be shown here at all (read after init). */
   readonly adsSupported: boolean;
   init(): Promise<void>;
   loadingStart(): void;
@@ -24,10 +27,8 @@ export interface Platform {
   onAudioChange(cb: (enabled: boolean) => void): void;
   onPause(cb: () => void): void;
   onResume(cb: () => void): void;
-  /** Resolves true only if the reward was earned. Never rejects. */
-  rewarded(rewardId: string, hooks: AdHooks): Promise<boolean>;
-  /** Resolves when done or skipped. Never rejects. */
-  interstitial(hooks: AdHooks): Promise<void>;
+  /** The only ad type in the game: optional, asked for by the player. Never rejects. */
+  rewarded(rewardId: string, hooks: AdHooks): Promise<AdResult>;
   submitScore(score: number): void;
   celebrate(): void;
   reportProgress(percent: number): void;

@@ -10,10 +10,13 @@ import {
 export const SAVE_VERSION = 3;
 
 export interface Settings {
+  muted: boolean;
   music: number;
   sfx: number;
   haptics: boolean;
   reducedEffects: boolean;
+  /** Gentle automatic squeezes. */
+  auto: boolean;
   // ASMR mode
   asmrMusic: boolean;
   asmrParticles: boolean;
@@ -83,6 +86,10 @@ export interface GameState {
   spinsEarned: number; // meter spins so far (raises the next meter target)
   spinsDone: number;
   adSpinReadyAt: number; // epoch ms
+  /** Shared cooldown after any rewarded ad (epoch ms). */
+  adReadyAt: number;
+  /** Ad offers the player passed on, by kind: not shown again before this time (epoch ms). */
+  adRest: Record<string, number>;
   goldenTaps: number;
   /** Best score per challenge level (index 0 = level 1). 0 or missing = never played. Grows with endless levels. */
   ch: Record<ChallengeId, number[]>;
@@ -154,6 +161,8 @@ export function newState(now: number): GameState {
     spinsEarned: 0,
     spinsDone: 0,
     adSpinReadyAt: 0,
+    adReadyAt: 0,
+    adRest: {},
     goldenTaps: 0,
     ch: Object.fromEntries(CHALLENGES.map((c) => [c.id, [0]])) as Record<ChallengeId, number[]>,
     sigDone: [],
@@ -173,7 +182,7 @@ export function newState(now: number): GameState {
     metrics: {},
     playSecs: 0,
     settings: {
-      music: 0.5, sfx: 0.8, haptics: true, reducedEffects: false,
+      music: 0.5, sfx: 0.8, muted: false, haptics: true, reducedEffects: false, auto: false,
       asmrMusic: false, asmrParticles: true, bg: 0, surface: 0, light: 0, softness: 1,
     },
   };
@@ -254,7 +263,7 @@ export function parseSave(raw: string | null | undefined, now: number): GameStat
   const variantRaw = obj(data.variant);
   const variant: GameState["variant"] = {};
   for (const id of squishyIds) {
-    const v = oneOf(variantRaw[id], ["original", "pastel", "glitter", "golden", "rainbow"] as const);
+    const v = oneOf(variantRaw[id], ["original", "pastel", "glitter", "golden", "rainbow", "legendary"] as const);
     if (v) variant[id] = v;
   }
 
@@ -278,6 +287,8 @@ export function parseSave(raw: string | null | undefined, now: number): GameStat
   const statsRaw = obj(data.stats);
   const stats: Record<string, number> = {};
   for (const [k, v] of Object.entries(statsRaw)) if (typeof v === "number" && Number.isFinite(v) && v >= 0) stats[k] = v;
+  const adRest: GameState["adRest"] = {};
+  for (const [k, v] of Object.entries(obj(data.adRest))) if (typeof v === "number" && Number.isFinite(v)) adRest[k] = v;
   const metricsRaw = obj(data.metrics);
   const metrics: GameState["metrics"] = {};
   for (const [k, v] of Object.entries(metricsRaw)) if (typeof v === "number" && v >= 0) metrics[k as MetricKey] = v;
@@ -322,6 +333,8 @@ export function parseSave(raw: string | null | undefined, now: number): GameStat
     spinsEarned: int(data.spinsEarned),
     spinsDone: int(data.spinsDone),
     adSpinReadyAt: num(data.adSpinReadyAt, 0),
+    adReadyAt: num(data.adReadyAt, 0),
+    adRest,
     goldenTaps: int(data.goldenTaps),
     ch,
     sigDone: listOf(data.sigDone, owned),
@@ -347,8 +360,10 @@ export function parseSave(raw: string | null | undefined, now: number): GameStat
     settings: {
       music: clamp(rs.music, base.settings.music, 0, 1),
       sfx: clamp(rs.sfx, base.settings.sfx, 0, 1),
+      muted: bool(rs.muted, false),
       haptics: bool(rs.haptics, true),
       reducedEffects: bool(rs.reducedEffects, false),
+      auto: bool(rs.auto, false),
       asmrMusic: bool(rs.asmrMusic, false),
       asmrParticles: bool(rs.asmrParticles, true),
       bg: Math.min(3 + WORLDS.length, int(rs.bg)),
