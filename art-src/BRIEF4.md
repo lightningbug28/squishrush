@@ -1,4 +1,4 @@
-# Squishy Clicker: scene backgrounds and UI icons (UI refresh)
+# Squishy Rush: scene backgrounds and UI icons (UI refresh)
 
 Reference for mood, palette and composition only: the mockup PNG named in the task. Open it and look at it first. Do not copy its text or UI.
 

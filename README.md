@@ -1,4 +1,4 @@
-# Squishy Clicker
+# Squishy Rush
 
 A 2D squishy clicker for YouTube Playables and CrazyGames. You squeeze a soft-body toy (tap, hold or drag) to earn coins. Coins buy upgrades, machines, new squishies and factory expansions.
 

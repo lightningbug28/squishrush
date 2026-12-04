@@ -1,4 +1,4 @@
-# Squishy Clicker pet art brief
+# Squishy Rush pet art brief
 
 Generate each image with your image generation tool and save the PNG into this `art-src/` folder with the exact filename given. Do not edit or delete any other files.
 

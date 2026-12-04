@@ -1,4 +1,4 @@
-# Squishy Clicker: 9 new squishies
+# Squishy Rush: 9 new squishies
 
 Use the exact shared style from BRIEF.md (flat matte vinyl-sticker toy, 3 tones per material, light from top-left, one even darker-than-base outline, no gloss/rim light/glow/sparkles, front view, centered, ~80% of frame, slight hand-made asymmetry).
 IMPORTANT: NO FACE at all (no eyes, mouth or blush; faces are added by code). The front must be a clean, solid, opaque, flat-shaded surface with no holes or erased areas.

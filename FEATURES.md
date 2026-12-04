@@ -1,6 +1,6 @@
-# Squishy Clicker: feature breakdown
+# Squishy Rush: feature breakdown
 
-Squishy Clicker is a 2D squishy-toy clicker. You squeeze soft, jiggly toys to earn coins, then spend them on upgrades, machines, new squishies, pets and factory expansions. Short skill challenges, optional events, daily goals and a Squishy Lab give you more reasons to come back. One codebase builds three versions: standalone, CrazyGames and YouTube Playables.
+Squishy Rush is a 2D squishy-toy clicker. You squeeze soft, jiggly toys to earn coins, then spend them on upgrades, machines, new squishies, pets and factory expansions. Short skill challenges, optional events, daily goals and a Squishy Lab give you more reasons to come back. One codebase builds three versions: standalone, CrazyGames and YouTube Playables.
 
 All numbers below come from `src/data.ts`, `src/meta.ts`, `src/economy.ts` and `src/progress.ts`.
 

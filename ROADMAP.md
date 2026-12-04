@@ -1,4 +1,4 @@
-# Squishy Clicker: retention roadmap
+# Squishy Rush: retention roadmap
 
 **Goal:** a player with 10T coins still wants to beat their Stretch Master record, try a new Lab mix, run another expedition and chase a rare squishy. Progress should come from playing with the toys, not from buying machines and spinning the wheel.
 

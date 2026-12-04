@@ -1,12 +1,12 @@
-# CrazyGames submission: Squishy Clicker
+# CrazyGames submission: Squishy Rush
 
 ## Store text
 
-**Title:** Squishy Clicker
+**Title:** Squishy Rush
 
 **Description**
 
-Squishy Clicker is a soft, bouncy clicker game. Squeeze a squishy toy to earn coins, then spend them on upgrades, machines and new squishies. Every toy has its own material and its own best move: let go of the mochi at the right moment, tap the memory foam only once it has risen, or stretch the slime and hold it.
+Squishy Rush is a soft, bouncy clicker game. Squeeze a squishy toy to earn coins, then spend them on upgrades, machines and new squishies. Every toy has its own material and its own best move: let go of the mochi at the right moment, tap the memory foam only once it has risen, or stretch the slime and hold it.
 
 Collect 29 squishies across five worlds, hatch pets, play short skill challenges and spin the Squish Wheel. Your factory keeps earning while you're away.
 
@@ -31,7 +31,7 @@ Collect 29 squishies across five worlds, hatch pets, play short skill challenges
 | Setting | Value |
 |---|---|
 | Engine | HTML5 |
-| Upload | `dist/squishy-clicker-crazygames.zip` (run `npm run build`, then zip the contents of `dist/crazygames`) |
+| Upload | `dist/squishy-rush-crazygames.zip` (run `npm run build`, then zip the contents of `dist/crazygames`) |
 | Progress save | **Data Module** (must be selected) |
 | Devices | Desktop, tablet and mobile |
 | Mobile orientation | Both portrait and landscape |

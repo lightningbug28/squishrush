@@ -1,4 +1,4 @@
-# Squishy Clicker: 12 world squishies (Sprint 3)
+# Squishy Rush: 12 world squishies (Sprint 3)
 
 Use the exact shared style from BRIEF.md: flat 2D vinyl-sticker toy illustration, matte; exactly three tones per material (base, cooler darker shadow bottom-right, small soft highlight top-left), hard-edged cel shapes, light from the top-left; one even outline about 1.5% of the image width in a darker desaturated version of the base (not black); no gloss, rim light, glow, sparkles or particles; front view, centered, about 80% of the frame; a simple silhouette readable at 48 px; gentle hand-made asymmetry.
 IMPORTANT: NO FACE at all (no eyes, mouth or blush; faces are added by code). The front must be a clean, solid, opaque, flat-shaded surface with no holes or erased areas, with a large plain area where a face would go.
