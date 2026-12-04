@@ -33,6 +33,18 @@ const AD_MIN_PLAY_SECS = 300;
 const EVENT_DOUBLE_MS = 3 * 60_000;
 const TRIAL_MS = 3 * 60_000;
 
+declare global {
+  interface Window { folderArt?: Record<string, string> }
+}
+
+/** Opened from a folder instead of a web server: see opensFromFolder in vite.config.ts. */
+const loadFolderArt = () => new Promise<void>((done) => {
+  const s = document.createElement("script");
+  s.src = "assets/folder-art.js";
+  s.onload = s.onerror = () => done();
+  document.head.append(s);
+});
+
 /** The game runs in a frame on a longer page: the wheel, arrow keys and long presses must not reach that page. */
 function keepPageStill(): void {
   document.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -84,6 +96,7 @@ class Saver {
 }
 
 async function boot(): Promise<void> {
+  if (location.protocol === "file:") await loadFolderArt();
   await platform.init();
   platform.loadingStart();
   platform.firstFrameReady(); // the boot screen is up and says it is loading

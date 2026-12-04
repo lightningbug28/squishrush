@@ -40,6 +40,7 @@ for (const platform of ["standalone", "crazygames", "youtube"]) {
   // Initial load = html + js + css + equipped squishy + coin.
   for (const f of files) {
     const rel = relative(root, f).replace(/\\/g, "/");
+    if (rel.endsWith("folder-art.js")) continue; // only loaded when opened from a folder
     if (/\.(html|js|css)$/.test(rel) || rel === "assets/squishy_bunny.webp" || rel === "assets/coin.webp") {
       initialGz += gzipSync(readFileSync(f)).length;
     }
@@ -54,7 +55,7 @@ for (const platform of ["standalone", "crazygames", "youtube"]) {
 
   // SDK presence and order.
   const sdkUrl = { youtube: "https://www.youtube.com/game_api/v1", crazygames: "https://sdk.crazygames.com/crazygames-sdk-v3.js" }[platform];
-  const moduleAt = html.indexOf('type="module"');
+  const moduleAt = html.search(/<script[^>]*\.\/assets\//);
   if (sdkUrl) {
     const at = html.indexOf(sdkUrl);
     at >= 0 && at < moduleAt ? ok("platform SDK loads before game code") : fail("platform SDK missing or after game code");

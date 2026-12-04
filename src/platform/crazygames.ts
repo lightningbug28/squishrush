@@ -69,7 +69,7 @@ const platform: Platform = {
   get adsSupported() { return ready && !adsOff; },
   async init() {
     sdk = window.CrazyGames?.SDK ?? null;
-    if (!sdk) return;
+    if (!sdk || location.protocol === "file:") return; // opened from a folder: playable, without saves or ads
     try {
       await within(8000, sdk.init());
       ready = sdk.environment !== "disabled"; // on other sites every SDK call throws

@@ -276,7 +276,8 @@ export class Game {
   async equip(id: SquishyId, temporary = false): Promise<void> {
     const sq = SQUISHY_BY_ID[id];
     const img = new Image();
-    img.src = `assets/squishy_${id}.webp`;
+    const file = `assets/squishy_${id}.webp`;
+    img.src = window.folderArt?.[file] ?? file;
     await img.decode();
     const old = this.squishy.id;
     for (const expr of EXPRESSIONS) this.renderer.upload(`${id}:${expr}`, composeFace(img, sq.face, expr, sq.material));
