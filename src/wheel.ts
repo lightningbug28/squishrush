@@ -1,6 +1,6 @@
 // Squish Wheel and egg hatching views. The economy decides outcomes; these only present them.
 import type { AudioEngine } from "./audio.ts";
-import { PET_BY_ID, RARITIES, RARITY_ORDER, WHEEL, type PetId, type Rarity } from "./data.ts";
+import { PET_BY_ID, RARITIES, RARITY_ORDER, WHEEL, WHEEL_BIG, WHEEL_PITY, type PetId, type Rarity } from "./data.ts";
 import { sliceAngles } from "./economy.ts";
 
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -43,7 +43,7 @@ export class WheelView {
         <path d="${wedge(start, end)}" fill="${slice.color}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
         <g transform="rotate(${(start + end) / 2})">
           <g class="prize"><image href="assets/${slice.icon}.webp" x="${-size / 2}" y="${-(size < 40 ? 96 : 92) - size / 2}" width="${size}" height="${size}"/></g>
-          <text y="${size < 40 ? -60 : -54}" text-anchor="middle">${Math.round((slice.weight / total) * 100)}%</text>
+          <text y="${size < 40 ? -60 : -54}" text-anchor="middle" dominant-baseline="middle" data-mid="${(start + end) / 2}">${Math.round((slice.weight / total) * 100)}%</text>
         </g></g>`;
     }).join("");
     const pegs = this.slices.map(({ start }) => {
@@ -78,11 +78,19 @@ export class WheelView {
           <circle cy="-151" r="5.5" fill="#fff8ee" stroke="${INK}" stroke-width="3"/>
         </g>`);
     this.rotor = host.querySelector(".wheel-rotor")!;
+    this.uprightLabels();
     this.pointer = host.querySelector(".wheel-pointer")!;
   }
 
   /** Finish the spin right away. */
   skip(): void { this.skipNow?.(); }
+
+  /** Percent labels counter-rotate so they always read upright, wherever the slice is. */
+  private uprightLabels(): void {
+    for (const el of this.rotor.querySelectorAll<SVGTextElement>("text[data-mid]")) {
+      el.setAttribute("transform", `rotate(${-(Number(el.dataset.mid) + this.angle)} 0 ${el.getAttribute("y")})`);
+    }
+  }
 
   /** Clears the last win. */
   reset(): void {
@@ -121,6 +129,7 @@ export class WheelView {
         const prev = this.angle;
         this.angle = from + (target - from) * (1 - (1 - t) ** 3);
         this.rotor.style.transform = `rotate(${this.angle}deg)`;
+        this.uprightLabels();
 
         // Pegs: how far until the next one slips past the pointer, and whether one just did.
         let passed = false, push = 0;
@@ -155,11 +164,21 @@ export class WheelView {
   }
 }
 
-/** Every prize with its real chance. */
+/** How many spins until the guaranteed big prize, for the line under the wheel. */
+export function pityLine(dry: number): string {
+  const left = Math.max(1, WHEEL_PITY - dry);
+  return left === 1 ? "Next spin: a pet egg, variant or jackpot for sure!" : `Pet egg, variant or jackpot guaranteed within ${left} spins.`;
+}
+
+/** Every prize with its normal per-spin chance, plus the guarantee and what it does to the long-run odds. */
 export function oddsList(): string {
   const total = WHEEL.reduce((a, w) => a + w.weight, 0);
+  // Long-run share of big prizes with the guarantee: 1 / expected spins between them.
+  const p = WHEEL.filter((w) => WHEEL_BIG.includes(w.id)).reduce((a, w) => a + w.weight, 0) / total;
+  const longRun = Math.round((p / (1 - (1 - p) ** WHEEL_PITY)) * 100);
   return [...WHEEL].sort((a, b) => b.weight - a.weight)
-    .map((w) => `<li><img src="assets/${w.icon}.webp" alt="" width="24" height="24"><span>${w.label}</span><b>${Math.round((w.weight / total) * 100)}%</b></li>`).join("");
+    .map((w) => `<li><img src="assets/${w.icon}.webp" alt="" width="24" height="24"><span>${w.label}</span><b>${Math.round((w.weight / total) * 100)}%</b></li>`).join("")
+    + `<li class="pity"><span>A pet egg, variant or jackpot is guaranteed at least once every ${WHEEL_PITY} spins, so over many spins they land about ${longRun}% of the time.</span></li>`;
 }
 
 /** Egg hatch: tap three times to crack, then the pet pops out with a rarity-scaled reveal. */

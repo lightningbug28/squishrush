@@ -85,6 +85,8 @@ export interface GameState {
   spinMeter: number;
   spinsEarned: number; // meter spins so far (raises the next meter target)
   spinsDone: number;
+  /** Wheel spins since the last big prize (egg, variant, jackpot), for the pity guarantee. */
+  wheelDry: number;
   adSpinReadyAt: number; // epoch ms
   /** Shared cooldown after any rewarded ad (epoch ms). */
   adReadyAt: number;
@@ -160,6 +162,7 @@ export function newState(now: number): GameState {
     spinMeter: 0,
     spinsEarned: 0,
     spinsDone: 0,
+    wheelDry: 0,
     adSpinReadyAt: 0,
     adReadyAt: 0,
     adRest: {},
@@ -332,6 +335,7 @@ export function parseSave(raw: string | null | undefined, now: number): GameStat
     spinMeter: num(data.spinMeter, 0),
     spinsEarned: int(data.spinsEarned),
     spinsDone: int(data.spinsDone),
+    wheelDry: int(data.wheelDry),
     adSpinReadyAt: num(data.adSpinReadyAt, 0),
     adReadyAt: num(data.adReadyAt, 0),
     adRest,

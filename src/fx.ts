@@ -31,6 +31,10 @@ export interface Cue { kind: "now" | "ready" | "wait" | "endpoint"; x: number; y
 const MAX_P = 140;
 const TALLY_GAP = 0.6; // seconds: payouts closer than this merge into one rising total
 
+let calloutUntil = 0;
+/** True while a big canvas callout ("Perfect!", "Mastery 1!") is on screen: toasts wait for it. */
+export const calloutShowing = () => performance.now() < calloutUntil;
+
 export class Fx {
   private g: CanvasRenderingContext2D;
   private ps: P[] = Array.from({ length: MAX_P }, () => ({ alive: false, kind: "spark", x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, size: 1, rot: 0, vr: 0, color: "" }));
@@ -38,7 +42,7 @@ export class Fx {
   private tallySum = 0;
   private tallyAge = 0;
   private calloutLabel: Label | null = null;
-  private ringState: { x: number; y: number; progress: number; perfect: boolean; t: number } | null = null;
+  private ringState: { x: number; y: number; progress: number; perfect: boolean; left: number; t: number } | null = null;
   coinImg: HTMLImageElement | null = null;
   miniImg: HTMLImageElement | null = null;
   inner: InnerDot[] = [];
@@ -98,11 +102,39 @@ export class Fx {
 
   /** A milestone message in the fixed slot above the toy. Newer replaces older. */
   callout(text: string, x: number, y: number, color: string, size = 26, secs = 1.4): void {
+    calloutUntil = performance.now() + secs * 1000;
+    ({ x, y } = this.clearOfHud(text, x, y, size));
     this.calloutLabel = { text, x, y, life: secs, max: secs, size, color, pop: 1, rise: 0 };
   }
 
-  ring(x: number, y: number, progress: number, perfect: boolean): void {
-    this.ringState = { x, y, progress, perfect, t: (this.ringState?.t ?? 0) + 1 };
+  /**
+   * HUD cards (goal card, nameplate) sit above this canvas, so slide a callout sideways, or
+   * below, until its text no longer runs under any element marked data-callout-avoid.
+   */
+  private clearOfHud(text: string, x: number, y: number, size: number): { x: number; y: number } {
+    const box = this.canvas.getBoundingClientRect();
+    if (!box.width) return { x, y };
+    const g = this.g;
+    g.font = `800 ${Math.round(size * 1.28)}px "Nunito Variable", "Nunito", system-ui, sans-serif`;
+    const room = box.width * 0.6;
+    const w = Math.min(room, g.measureText(text).width) / 2 + 8, h = size * 0.8;
+    const cw = box.width;
+    for (const el of document.querySelectorAll<HTMLElement>("[data-callout-avoid]")) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || el.offsetParent === null) continue;
+      const L = r.left - box.left, R = r.right - box.left, T = r.top - box.top, B = r.bottom - box.top;
+      if (x + w < L || x - w > R || y + h < T || y - h > B) continue;
+      if (R + w <= cw - 4 && x >= (L + R) / 2) x = R + w;
+      else if (L - w >= 4 && x < (L + R) / 2) x = L - w;
+      else if (R + w <= cw - 4) x = R + w;
+      else y = B + h;
+    }
+    return { x, y };
+  }
+
+  /** left: share of the perfect window still open (0..1), drawn as a draining gold band. */
+  ring(x: number, y: number, progress: number, perfect: boolean, left = 0): void {
+    this.ringState = { x, y, progress, perfect, left, t: (this.ringState?.t ?? 0) + 1 };
   }
 
   clearRing(): void {
@@ -308,6 +340,12 @@ export class Fx {
       g.strokeStyle = r.perfect ? "#ffc93c" : "#ffffff";
       g.lineWidth = r.perfect ? 8 + Math.sin(r.t * 0.5) * 1.5 : 6;
       g.beginPath(); g.arc(r.x, r.y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.progress); g.stroke();
+      if (r.perfect && r.left > 0) {
+        // The perfect window drains clockwise: let go before the gold band runs out.
+        g.strokeStyle = "#ff9d2e";
+        g.lineWidth = 5;
+        g.beginPath(); g.arc(r.x, r.y, R + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * r.left); g.stroke();
+      }
       if (r.perfect) {
         g.font = `900 15px "Nunito Variable", "Nunito", system-ui, sans-serif`;
         g.fillStyle = "#4b3a46";

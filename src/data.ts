@@ -120,84 +120,84 @@ export const SQUISHIES: readonly Squishy[] = [
     face: { x: 0.5, y: 0.55, size: 0.2, gap: 1.3, eyes: "dot", mouth: "smile", ink: "#5a3a22", blush: "#f0a080" },
   },
   {
-    id: "dumpling", name: "Dumpling", material: "mochi", cost: 4_000,
+    id: "dumpling", name: "Dumpling", material: "mochi", cost: 3_000,
     world: "toyShop",
     blurb: "Steamy, pleated and plump.",
     ability: { kind: "holdSpeed", mult: 1.3 }, abilityText: "Holds charge 30% faster",
     face: { x: 0.5, y: 0.66, size: 0.2, gap: 1.4, eyes: "dot", mouth: "w", ink: "#4a3a30", blush: "#f2a7a0" },
   },
   {
-    id: "jellybear", name: "Jelly Bear", material: "jelly", cost: 8_000,
+    id: "jellybear", name: "Jelly Bear", material: "jelly", cost: 12_000,
     world: "toyShop",
     blurb: "Wobbly and elastic.",
     ability: { kind: "stretchCombo", amount: 6 }, abilityText: "Each stretch adds +6 combo",
     face: { x: 0.5, y: 0.37, size: 0.21, gap: 1.25, eyes: "dot", mouth: "cat", ink: "#2f5a45", blush: "#f2a3a8" },
   },
   {
-    id: "axolotl", name: "Axolotl", material: "jelly", cost: 25_000,
+    id: "axolotl", name: "Axolotl", material: "jelly", cost: 40_000,
     world: "toyShop",
     blurb: "Regenerates its combo.",
     ability: { kind: "comboFloor", floor: 10 }, abilityText: "Combo never fades below 10",
     face: { x: 0.5, y: 0.5, size: 0.2, gap: 1.5, eyes: "dot", mouth: "smile", ink: "#5a2f3a", blush: "#f08aa0" },
   },
   {
-    id: "frog", name: "Bouncy Frog", material: "rubber", cost: 80_000,
+    id: "frog", name: "Bouncy Frog", material: "rubber", cost: 120_000,
     world: "toyShop",
     blurb: "Boings back instantly.",
     ability: { kind: "comboPerTap", amount: 2 }, abilityText: "Taps build combo twice as fast",
     face: { x: 0.5, y: 0.52, size: 0.22, gap: 1.6, eyes: "wide", mouth: "grin", ink: "#2f4a2a", blush: "#f2a090" },
   },
   {
-    id: "penguin", name: "Penguin", material: "rubber", cost: 250_000,
+    id: "penguin", name: "Penguin", material: "rubber", cost: 350_000,
     world: "toyShop",
     blurb: "Slides into extra squeezes.",
     ability: { kind: "doubleTap", chance: 0.12 }, abilityText: "12% of taps slide into a free extra tap",
     face: { x: 0.5, y: 0.5, size: 0.19, gap: 1.35, eyes: "bean", mouth: "dot", ink: "#2c2f40", blush: "#f2a3b0" },
   },
   {
-    id: "peach", name: "Peach", material: "mochi", cost: 600_000,
+    id: "peach", name: "Peach", material: "mochi", cost: 1_000_000,
     world: "toyShop",
     blurb: "Plump, sweet, squeezable.",
     ability: { kind: "holdBonus", mult: 2 }, abilityText: "×2 coins on hold-and-release",
     face: { x: 0.5, y: 0.62, size: 0.21, gap: 1.4, eyes: "bean", mouth: "dot", ink: "#5a3030", blush: "#f08c8c" },
   },
   {
-    id: "capybara", name: "Capybara", material: "foam", cost: 1_500_000,
+    id: "capybara", name: "Capybara", material: "foam", cost: 3_000_000,
     world: "toyShop",
     blurb: "Extremely chill.",
     ability: { kind: "passiveBonus", mult: 1.3 }, abilityText: "Machines +30% while equipped",
     face: { x: 0.5, y: 0.6, size: 0.19, gap: 1.45, eyes: "sleepy", mouth: "smile", ink: "#4a3322", blush: "#e8a088" },
   },
   {
-    id: "cat", name: "Sleepy Cat", material: "foam", cost: 4_000_000,
+    id: "cat", name: "Sleepy Cat", material: "foam", cost: 8_000_000,
     world: "toyShop",
     blurb: "Naps between squeezes.",
     ability: { kind: "offlineBonus", mult: 2 }, abilityText: "×2 offline earnings while equipped",
     face: { x: 0.5, y: 0.5, size: 0.19, gap: 1.4, eyes: "sleepy", mouth: "cat", ink: "#3d3548", blush: "#e8a4c0" },
   },
   {
-    id: "avocado", name: "Avocado", material: "rubber", cost: 10_000_000,
+    id: "avocado", name: "Avocado", material: "rubber", cost: 20_000_000,
     world: "toyShop",
     blurb: "Pit stops pay big.",
     ability: { kind: "bubblePop", every: 20, mult: 20 }, abilityText: "Every 20th squeeze pays ×20",
     face: { x: 0.5, y: 0.42, size: 0.17, gap: 1.5, eyes: "dot", mouth: "smile", ink: "#33402a", blush: "#f0a090" },
   },
   {
-    id: "strawberry", name: "Strawberry Milk", material: "jelly", cost: 30_000_000,
+    id: "strawberry", name: "Strawberry Milk", material: "jelly", cost: 50_000_000,
     world: "toyShop",
     blurb: "Sweet, wobbly, long-lasting.",
     ability: { kind: "frenzySecs", secs: 4 }, abilityText: "Frenzy lasts 4s longer",
     face: { x: 0.47, y: 0.47, size: 0.15, gap: 1.5, eyes: "bean", mouth: "w", ink: "#5a2a3a", blush: "#f08ca0" },
   },
   {
-    id: "boba", name: "Boba", material: "jelly", cost: 30_000_000,
+    id: "boba", name: "Boba", material: "jelly", cost: 110_000_000,
     world: "toyShop",
     blurb: "Full of poppable pearls.",
     ability: { kind: "bubblePop", every: 7, mult: 8 }, abilityText: "Every 7th squeeze pops a pearl for ×8",
     face: { x: 0.5, y: 0.645, size: 0.16, gap: 1.45, eyes: "tiny", mouth: "w", ink: "#4a3020", blush: "#f0a0a0" },
   },
   {
-    id: "donut", name: "Donut", material: "rubber", cost: 150_000_000,
+    id: "donut", name: "Donut", material: "rubber", cost: 250_000_000,
     world: "toyShop",
     blurb: "Springy, sprinkled, perfect.",
     ability: { kind: "perfectBonus", mult: 3 }, abilityText: "×3 bonus on perfect releases",
@@ -381,7 +381,7 @@ export const TUNING = {
   frenzyBaseSecs: 10,
   collectionBonus: 0.1, // +10% all income per squishy owned (beyond the first)
   starBonus: 0.1, // +10% all income per Squish Star
-  prestigeUnit: 70_000_000, // run earnings for the first star (~20–30 min first run)
+  prestigeUnit: 250_000_000, // run earnings for the first gem (sim: ~35 min at 3 taps/s; strong players ~20 min)
   offlineRate: 0.5,
   offlineCapSecs: 8 * 3600,
   boostMult: 2,
@@ -455,7 +455,7 @@ export type WheelPrize =
   | { kind: "frenzy" }
   | { kind: "boost"; minutes: number }
   | { kind: "golden"; taps: number }
-  | { kind: "shard" }
+  | { kind: "shard"; count: number }
   | { kind: "variantToken" };
 
 export interface WheelSlice {
@@ -469,16 +469,26 @@ export interface WheelSlice {
   prize: WheelPrize;
 }
 
-/** Weights are percentages and add up to 100: the wheel and the odds list both show these numbers. */
+/**
+ * Weights are percentages and add up to 100: the wheel and the odds list both show these numbers.
+ * Design (playtest round 2): every slice is a real win, the most common slices are instantly useful
+ * (coins, double income, golden squeezes), and the three "big" slices (egg, variant, jackpot) are
+ * guaranteed at least once every WHEEL_PITY spins, which the wheel states under the odds.
+ */
 export const WHEEL: readonly WheelSlice[] = [
-  { id: "shard", label: "Pet shard", weight: 25, color: "#f28ba4", icon: "ui_shard", prize: { kind: "shard" } },
-  { id: "frenzy", label: "Squish Frenzy", weight: 12, color: "#f5893d", icon: "ui_flame", prize: { kind: "frenzy" } },
-  { id: "boost", label: "Double income, 3 min", weight: 20, color: "#5fbf8f", icon: "ui_double", prize: { kind: "boost", minutes: 3 } },
-  { id: "variant", label: "Cosmetic variant", weight: 10, color: "#a37bdc", icon: "ui_palette", prize: { kind: "variantToken" } },
-  { id: "golden", label: "10 golden squeezes", weight: 15, color: "#ffd257", icon: "ui_squeeze", prize: { kind: "golden", taps: 10 } },
-  { id: "jackpot", label: "5-minute income jackpot", weight: 6, color: "#e2475f", icon: "ui_coins", prize: { kind: "coins", minutes: 5 } },
-  { id: "egg", label: "Pet egg", weight: 12, color: "#58b4e8", icon: "ui_egg", prize: { kind: "egg", minRarity: "common" } },
+  { id: "coins", label: "Coin pouch: 2 min of income", weight: 22, color: "#f2b542", icon: "ui_coins", prize: { kind: "coins", minutes: 2 } },
+  { id: "boost", label: "Double income, 5 min", weight: 18, color: "#5fbf8f", icon: "ui_double", prize: { kind: "boost", minutes: 5 } },
+  { id: "golden", label: "15 golden squeezes", weight: 15, color: "#ffd257", icon: "ui_squeeze", prize: { kind: "golden", taps: 15 } },
+  { id: "shard", label: "2 pet shards", weight: 15, color: "#f28ba4", icon: "ui_shard", prize: { kind: "shard", count: 2 } },
+  { id: "frenzy", label: "Squish Frenzy", weight: 10, color: "#f5893d", icon: "ui_flame", prize: { kind: "frenzy" } },
+  { id: "egg", label: "Pet egg", weight: 9, color: "#58b4e8", icon: "ui_egg", prize: { kind: "egg", minRarity: "common" } },
+  { id: "variant", label: "Cosmetic variant", weight: 6, color: "#a37bdc", icon: "ui_palette", prize: { kind: "variantToken" } },
+  { id: "jackpot", label: "Jackpot: 15 min of income", weight: 5, color: "#e2475f", icon: "ui_crown", prize: { kind: "coins", minutes: 15 } },
 ];
+/** Slices that count as a big prize for the pity guarantee. */
+export const WHEEL_BIG: readonly string[] = ["egg", "variant", "jackpot"];
+/** A big prize lands at least once in this many spins. */
+export const WHEEL_PITY = 5;
 
 export const SPIN = {
   meterBase: 400, // squeeze points for the first meter spin

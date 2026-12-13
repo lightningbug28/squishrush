@@ -1,11 +1,12 @@
 // DOM UI: HUD, shop panel, collection, settings, message dialogs, toasts. Rows are built once and patched at ~6 Hz.
+import { calloutShowing } from "./fx.ts";
 import {
   EGG_PITY, MACHINES, MATERIALS, PETS, RARITIES, SQUISHIES, TUNING, UPGRADES,
   type MachineId, type PetId, type SquishyId, type UpgradeId,
 } from "./data.ts";
 import {
   TOASTIE_PERFECTS, canUnlock, chapterOf, isMastered, machineCost, machineMaxAffordable, machineRate, masteryLevel, nextMilestone,
-  nextSquishy, objectiveProgress, perSecond, perSqueeze, petStage, rebuildMachines, starPoints, starsFromRun, upgradeById, upgradeCost,
+  nextSquishy, objectiveProgress, worldOpen, perSecond, perSqueeze, petStage, rebuildMachines, starPoints, starsFromRun, upgradeById, upgradeCost,
   baseProduction,
 } from "./economy.ts";
 import { fmt, fmtTime } from "./format.ts";
@@ -67,6 +68,13 @@ function button(label: string, cls: string, fn: () => void, disabled = false): H
   return b;
 }
 
+type MessageOpts = { title: string; body: string; art?: string; actions: { id: string; label: string; cls?: string }[] };
+
+/** Resolves once no dialog is open and no challenge is running, so modals never stack. */
+export async function whenClear(): Promise<void> {
+  while (document.querySelector("dialog[open]") || document.body.classList.contains("challenge")) await new Promise((r) => setTimeout(r, 200));
+}
+
 export class Ui {
   private upgradeRows = new Map<UpgradeId, Row>();
   private machineRows = new Map<MachineId, Row>();
@@ -84,7 +92,7 @@ export class Ui {
   private goalKey = "";
   private lastShownForBump = 0;
   private goal = {
-    btn: $<HTMLButtonElement>("goal"), art: $<HTMLImageElement>("goalArt"), name: $("goalName"), desc: $("goalDesc"), fill: $("goalFill"),
+    btn: $<HTMLButtonElement>("goal"), art: $<HTMLImageElement>("goalArt"), name: $("goalName"), desc: $("goalDesc"), fill: $("goalFill"), kind: $("goalKind"), roster: $("roster"),
   };
   private spin = { btn: $<HTMLButtonElement>("spinBtn"), count: $("spinCount") };
 
@@ -105,7 +113,7 @@ export class Ui {
       app.settingsChanged();
     });
     this.els.starsBtn.addEventListener("click", () => {
-      if (this.els.expandTab.hidden) this.toast("Earn Squish Stars by expanding your factory. Keep squeezing!");
+      if (this.els.expandTab.hidden) this.toast("Earn Squish Gems by expanding your factory. Keep squeezing!");
       else this.selectPanel(this.els.expandTab as HTMLButtonElement);
     });
     this.els.loveBtn.addEventListener("click", () => this.openCollection("equipped"));
@@ -114,8 +122,12 @@ export class Ui {
     this.spin.btn.addEventListener("click", () => app.openWheel());
     this.goal.btn.addEventListener("click", () => {
       const next = nextSquishy(app.state);
-      if (next && app.state.coins >= next.cost) app.unlockSquishy(next.id);
-      else this.openCollection();
+      if (!next) return;
+      if (app.state.coins >= next.cost) { app.unlockSquishy(next.id); return; }
+      // Explain the goal in one line instead of opening the full collection.
+      this.toast(next.id === "toast" && app.state.perfects < TOASTIE_PERFECTS
+        ? `Hold the squishy until it shakes, then let go. ${TOASTIE_PERFECTS - app.state.perfects} more perfect squeezes earn Toastie!`
+        : `Collect ${fmt(next.cost)} coins to unlock ${next.name}. Upgrades and machines speed it up!`);
     });
     this.shownCoins = app.state.coins;
     // Write the real balance before the first frame so a loaded save never flashes 0.
@@ -224,7 +236,7 @@ export class Ui {
     $("stats").innerHTML = [
       ["Total squeezes", fmt(s.totalSqueezes)],
       ["Coins earned (all time)", fmt(s.lifetimeEarned)],
-      ["Squish Stars", fmt(s.stars)],
+      ["Squish Gems", fmt(s.stars)],
       ["Chapter", CHAPTERS[chapterOf(s)].name],
       ["Squishies collected", `${s.owned.length}/${SQUISHIES.length}`],
       ["Play time", fmtTime(s.playSecs)],
@@ -387,6 +399,8 @@ export class Ui {
     }));
   }
 
+  /** Squishies we've already nudged the player to save for (once each per session). */
+  private savedFor = new Set<string>();
   private renderGoal(): void {
     const s = this.app.state;
     const next = nextSquishy(s);
@@ -394,21 +408,33 @@ export class Ui {
     btn.hidden = !next;
     if (!next) return;
     const affordable = s.coins >= next.cost;
-    const key = `${next.id}|${affordable}`;
+    const key = `${next.id}|${affordable}|${s.owned.length}|${s.expansions}`;
     if (key !== this.goalKey) {
       this.goalKey = key;
+      // The collection hook, visible from the first second: each toy is a different material with its own move.
+      const upcoming = SQUISHIES.filter((q) => q.id !== next.id && !s.owned.includes(q.id) && worldOpen(s, q.world)).slice(0, 3);
+      this.goal.roster.innerHTML = `<b>${s.owned.length}/${SQUISHIES.length}</b><span>collected</span>${upcoming.map((q) => `<img src="assets/squishy_${q.id}.webp" alt="" draggable="false" />`).join("")}`;
       this.goal.art.src = `assets/squishy_${next.id}.webp`;
       this.goal.name.textContent = affordable ? `Unlock ${next.name}!` : next.name;
       btn.classList.toggle("affordable", affordable);
       btn.setAttribute("aria-label", `Next squishy: ${next.name}, ${fmt(next.cost)} coins`);
     }
-    if (next.id === "toast" && s.perfects < TOASTIE_PERFECTS) {
-      // Earned route: perfect releases, with the coin price as the alternative.
-      this.goal.desc.textContent = `${s.perfects}/${TOASTIE_PERFECTS} perfects · or ${fmt(next.cost)}`;
-      this.goal.fill.style.transform = `scaleX(${Math.max(s.perfects / TOASTIE_PERFECTS, Math.min(1, s.coins / next.cost))})`;
+    if (next.id === "toast" && s.perfects < TOASTIE_PERFECTS && !affordable) {
+      // Earned route first: perfect releases (the coin price still works, and the card says so once it's affordable).
+      this.goal.kind.textContent = `Next · ${MATERIALS[next.material].name}`;
+      btn.classList.remove("close");
+      this.goal.desc.textContent = `Perfect squeezes ${s.perfects}/${TOASTIE_PERFECTS}`;
+      this.goal.fill.style.transform = `scaleX(${s.perfects / TOASTIE_PERFECTS})`;
       return;
     }
-    this.goal.desc.textContent = `${fmt(Math.min(s.coins, next.cost))}/${fmt(next.cost)}`;
+    // Past halfway, nudge the player to save instead of spending everything on upgrades.
+    const close = !affordable && s.coins >= next.cost * 0.5;
+    btn.classList.toggle("close", close);
+    this.goal.kind.textContent = close ? "Almost there · save up!" : `Next · ${MATERIALS[next.material].name}`;
+    const rate = close ? perSecond(s, Date.now()) : 0;
+    const eta = rate > 0 ? (next.cost - s.coins) / rate : Infinity;
+    this.goal.desc.textContent = `${fmt(Math.min(s.coins, next.cost))}/${fmt(next.cost)}${eta < 600 ? ` · ~${fmtTime(eta)}` : " coins"}`;
+    if (close && !this.savedFor.has(next.id)) { this.savedFor.add(next.id); this.toast(`Almost there! Save up for ${next.name}`); }
     this.goal.fill.style.transform = `scaleX(${Math.min(1, s.coins / next.cost)})`;
   }
 
@@ -431,10 +457,13 @@ export class Ui {
   private nextToast(): void {
     // Hold messages back during a challenge: its card sits where they appear.
     if (document.body.classList.contains("challenge")) { setTimeout(() => this.nextToast(), 700); return; }
+    // Never cover a big callout ("FIRST PERFECT!", "Mastery 1!"): wait until it has been read.
+    if (calloutShowing()) { setTimeout(() => this.nextToast(), 250); return; }
     const t = document.createElement("div");
     t.className = "toast";
     t.textContent = this.toasts[0];
     $("toasts").append(t);
+    this.placeToasts();
     const stay = this.toasts.length > 1 ? 1500 : 2400;
     setTimeout(() => t.classList.add("out"), stay);
     setTimeout(() => {
@@ -444,8 +473,42 @@ export class Ui {
     }, stay + 260);
   }
 
-  /** Generic modal. Resolves with the chosen action id, or null if dismissed (Esc). */
-  message(opts: { title: string; body: string; art?: string; actions: { id: string; label: string; cls?: string }[] }): Promise<string | null> {
+  /** Keeps the toast off the goal card: beside it when there is room, otherwise just under it. */
+  private placeToasts(): void {
+    const box = $("toasts");
+    box.style.left = box.style.top = box.style.maxWidth = box.style.translate = "";
+    const goal = this.goal.btn;
+    if (goal.hidden || !goal.offsetParent) return;
+    const g = goal.getBoundingClientRect(), b = box.getBoundingClientRect();
+    const overlaps = b.left < g.right + 6 && b.right > g.left && b.top < g.bottom && b.bottom > g.top;
+    // The toy's top edge (viewport px): a toast that would drop onto the toy goes on the goal card instead.
+    const toyTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--toy-top")) || Infinity;
+    if (!overlaps && b.bottom <= toyTop) return;
+    const panel = document.querySelector<HTMLElement>(".panel");
+    const p = panel?.getBoundingClientRect();
+    const right = p && p.width > 0 && p.left > g.right && p.top < g.bottom ? p.left - 8 : innerWidth - 8;
+    const room = right - (g.right + 8);
+    if (room >= 200) {
+      box.style.left = `${g.right + 8 + room / 2}px`;
+      box.style.maxWidth = `${room}px`;
+    } else {
+      // No room beside it (phones): briefly sit on the goal card itself rather than drop onto the toy.
+      box.style.left = `${(g.left + g.right) / 2}px`;
+      box.style.maxWidth = `${Math.max(g.width, 220)}px`;
+      box.style.top = `${g.top + Math.max(0, (g.height - b.height) / 2)}px`;
+    }
+  }
+
+  /** Generic modal. Resolves with the chosen action id, or null if dismissed (Esc).
+   * Messages queue: each waits for the one before it, for any other open dialog and for a running challenge. */
+  private msgChain: Promise<unknown> = Promise.resolve();
+  message(opts: MessageOpts): Promise<string | null> {
+    const run = this.msgChain.then(async () => { await whenClear(); return this.showMessage(opts); });
+    this.msgChain = run.catch(() => null);
+    return run;
+  }
+
+  private showMessage(opts: MessageOpts): Promise<string | null> {
     const dlg = $<HTMLDialogElement>("messageDlg");
     $("msgTitle").textContent = opts.title;
     $("msgBody").innerHTML = opts.body;
@@ -552,7 +615,7 @@ export class Ui {
 
     // HUD chips
     this.els.stars.textContent = fmt(s.stars);
-    this.els.starsBtn.setAttribute("aria-label", `${fmt(s.stars)} Squish Stars: +${fmt(s.stars * TUNING.starBonus * 100)}% income`);
+    this.els.starsBtn.setAttribute("aria-label", `${fmt(s.stars)} Squish Gems: +${fmt(s.stars * TUNING.starBonus * 100)}% income`);
     this.els.love.textContent = fmt(s.mastery[s.equipped]);
     this.els.loveBtn.setAttribute("aria-label", `Mastery: ${fmt(s.mastery[s.equipped])} squeezes with this squishy`);
     const until = Math.max(s.boostUntil, s.overdriveUntil);
@@ -560,7 +623,8 @@ export class Ui {
     this.els.boostBtn.classList.toggle("on", now < until);
     const questsOpen = challengesOpen(s);
     this.els.goalsBtn.classList.toggle("locked", !questsOpen);
-    $("dailyBtn").hidden = $("trophyBtn").hidden = !questsOpen;
+    this.revealHud(s);
+    this.guide(s, totalMachines);
     this.els.collectionDot.hidden = !SQUISHIES.some((sq) => !s.owned.includes(sq.id) && canUnlock(s, sq) && s.coins >= sq.cost);
     // Dot until the first challenge is played, or while a daily objective reward is fresh.
     this.els.goalsDot.hidden = (s.stats.challenges ?? 0) > 0 || !challengesOpen(s);
@@ -577,6 +641,54 @@ export class Ui {
     this.renderSpin();
   }
 
+  /** Buttons appear as their systems become useful, so a new player starts with the toy, the shop and one goal. */
+  private revealed = new Map<string, boolean>();
+  private revealHud(s: GameState): void {
+    const later = s.expansions > 0;
+    const quests = later || s.totalSqueezes >= 120 || s.owned.length >= 3 || (s.stats.challenges ?? 0) > 0;
+    const rules: [id: string, on: boolean, news: string][] = [
+      ["collectionBtn", later || s.owned.length >= 2, "New: the Squishy Shop! Collect every squishy"],
+      ["loveBtn", later || s.owned.length >= 2, ""],
+      ["goalsBtn", quests, "New: Quests! Challenges and daily goals"],
+      ["dailyBtn", quests, ""],
+      ["trophyBtn", quests, ""],
+      ["autoBtn", later || s.totalSqueezes >= 250 || s.owned.length >= 3, "New: Auto squeeze! It squeezes for you"],
+      ["hubBtn", later || s.owned.length >= 3 || (s.stats.challenges ?? 0) > 0, "New: Events! ASMR room and more"],
+      ["petsBtn", later || s.owned.length >= 3 || Object.values(s.pets).some((v) => v > 0) || s.eggShards > 0, "New: Pets! Hatch a helper"],
+      ["spinBtn", later || s.spins > 0 || s.spinsDone > 0, ""], // the first-perfect toast already points at it
+      ["boostBtn", later || (this.app.adsReady && s.lifetimeEarned >= 3000), ""],
+      ["starsBtn", later || s.stars > 0 || !this.els.expandTab.hidden, ""],
+    ];
+    const first = this.revealed.size === 0;
+    for (const [id, on, news] of rules) {
+      const el = $(id);
+      el.classList.toggle("later", !on);
+      if (on && this.revealed.get(id) === false) {
+        el.classList.add("revealed");
+        el.addEventListener("animationend", () => el.classList.remove("revealed"), { once: true });
+        if (news) this.toast(news);
+      }
+      if (first || on) this.revealed.set(id, on);
+    }
+  }
+
+  /** First session: point at the first upgrade, then at the first machine (the start of passive income). */
+  private machineTip = false;
+  private guide(s: GameState, totalMachines: number): void {
+    const boughtAny = Object.values(s.upgrades).some((v) => v > 0);
+    const up = this.upgradeRows.get(UPGRADES[0].id)!.el;
+    up.classList.toggle("nudge", !boughtAny && s.expansions === 0 && !up.disabled);
+    const m0 = MACHINES[0];
+    const machineReady = boughtAny && totalMachines === 0 && s.expansions === 0 && s.coins >= machineCost(s, m0.id, 1);
+    const tab = $("tab-machines");
+    tab.classList.toggle("nudge", machineReady && tab.getAttribute("aria-selected") !== "true");
+    this.machineRows.get(m0.id)!.el.classList.toggle("nudge", machineReady);
+    if (machineReady && !this.machineTip) {
+      this.machineTip = true;
+      this.toast("Machines earn coins every second. Open the Machines tab!");
+    }
+  }
+
   private renderStrip(): void {
     const s = this.app.state;
     const key = MACHINES.map((m) => s.machines[m.id]).join(",");
@@ -590,6 +702,7 @@ export class Ui {
     }));
   }
 
+  private expandView: "unlocks" | "upgrades" | "specs" = "unlocks";
   private renderExpand(): void {
     const s = this.app.state;
     const gain = starsFromRun(s.runEarned);
@@ -608,7 +721,7 @@ export class Ui {
       const cost = specCost(lvl);
       return `<div class="spec${locked ? " locked" : ""}">
         <div><b>${sp.name}</b> <small>${sp.branch} · Lv ${lvl}/${SPEC_MAX}</small><span>${locked ? `Unlocks in ${CHAPTERS[sp.chapter].name}` : sp.per}</span></div>
-        <button type="button" class="btn small" data-spec="${sp.id}" ${locked || lvl >= SPEC_MAX || points < cost ? "disabled" : ""}>${lvl >= SPEC_MAX ? "MAX" : `★ ${cost}`}</button>
+        <button type="button" class="btn small" data-spec="${sp.id}" ${locked || lvl >= SPEC_MAX || points < cost ? "disabled" : ""}>${lvl >= SPEC_MAX ? "MAX" : `<img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> ${cost}`}</button>
       </div>`;
     }).join("");
     // Expansion track: what each expansion opens, the next one highlighted.
@@ -627,23 +740,38 @@ export class Ui {
       const cost = u.cost(lvl);
       return `<div class="spec${open ? "" : " locked"}">
         <div><b>${u.name}</b> <small>Permanent · Lv ${lvl}/${u.max}</small><span>${open ? u.per : `Unlocks at expansion ${u.expansions}`}</span></div>
-        <button type="button" class="btn small" data-starup="${u.id}" ${!open || lvl >= u.max || points < cost ? "disabled" : ""}>${lvl >= u.max ? "MAX" : `★ ${cost}`}</button>
+        <button type="button" class="btn small" data-starup="${u.id}" ${!open || lvl >= u.max || points < cost ? "disabled" : ""}>${lvl >= u.max ? "MAX" : `<img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> ${cost}`}</button>
       </div>`;
     }).join("");
+    // One section at a time (a segmented control) so a phone never scrolls 1,600 px of rows.
+    const views: [id: typeof this.expandView, label: string][] = [["unlocks", "Unlocks"]];
+    if (s.stars > 0) views.push(["upgrades", "Upgrades"], ["specs", "Specs"]);
+    if (!views.some(([id]) => id === this.expandView)) this.expandView = "unlocks";
+    const body = this.expandView === "upgrades"
+      ? `<p class="exp-wallet"><img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> <b>${points}</b> to spend · kept forever</p>${upRows}`
+      : this.expandView === "specs"
+        ? `<p class="exp-wallet"><img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> <b>${points}</b> to spend · free to refund</p>${specRows}
+          <button type="button" class="btn alt small" id="respecBtn" ${Object.values(s.spec).every((v) => v === 0) ? "disabled" : ""}>Refund specialization gems</button>`
+        : `<div class="chapter-card"><small>Chapter ${ch + 1} of ${CHAPTERS.length}</small><b>${CHAPTERS[ch].name}</b>
+            ${ch < 4 ? `<span>Next: <b>${nextCh.name}</b> · ${nextCh.unlocks.join(" · ")}</span>` : "<span>You've reached the final chapter. Keep expanding for more gems.</span>"}</div>
+          <ol class="exp-track">${track}</ol>`;
     this.els.expand.innerHTML = `
-      <div class="chapter-card"><small>Chapter ${ch + 1} of ${CHAPTERS.length}</small><b>${CHAPTERS[ch].name}</b>
-        ${ch < 4 ? `<span>Next: <b>${nextCh.name}</b> · ${nextCh.unlocks.join(" · ")}</span>` : "<span>You've reached the final chapter. Keep expanding for more stars.</span>"}</div>
-      <div class="big">★ +${fmt(gain)}</div>
-      <p>Next star at ${fmt(nextAt)} coins earned this run</p>
-      <div class="meter"><i style="transform:scaleX(${pct})"></i></div>
-      <p><b>Keep:</b> squishies, pets, mastery, stars, star upgrades, lab. <b>Reset:</b> coins, upgrades, machines.</p>
+      <div class="exp-hero">
+        <img class="exp-gem" src="assets/ui_gem.webp" alt="" width="56" height="56" />
+        <div class="exp-gain"><b>+${fmt(gain)} ${gain === 1 ? "gem" : "gems"}</b><small>${gain < 1 ? "Keep earning to expand" : "if you expand now"}</small></div>
+        <button type="button" class="btn" id="expandBtn" ${gain < 1 ? "disabled" : ""}>Expand</button>
+        <div class="meter"><i style="transform:scaleX(${pct})"></i></div>
+        <small class="exp-next">Next gem at <b>${fmt(nextAt)}</b> coins earned this run</small>
+      </div>
+      <div class="exp-keep"><span class="keep"><b>Keep</b> squishies, pets, mastery, gems, lab</span><span class="reset"><b>Reset</b> coins, upgrades, machines</span></div>
       ${headText}
-      <button type="button" class="btn" id="expandBtn" ${gain < 1 ? "disabled" : ""}>Expand Factory</button>
-      <h3 class="section-title">Expansion unlocks <small>${s.expansions} done</small></h3>
-      <ol class="exp-track">${track}</ol>
-      ${s.stars > 0 ? `<h3 class="section-title">Star upgrades <small>★ ${points} to spend · kept forever</small></h3>${upRows}` : ""}
-      ${s.stars > 0 ? `<h3 class="section-title">Star specializations <small>★ ${points} to spend</small></h3>${specRows}
-        <button type="button" class="btn alt small" id="respecBtn" ${Object.values(s.spec).every((v) => v === 0) ? "disabled" : ""}>Refund specialization stars (free)</button>` : ""}`;
+      <div class="seg" role="tablist" aria-label="Expansion sections">${views.map(([id, label]) => `<button type="button" role="tab" aria-selected="${id === this.expandView}" data-view="${id}">${label}</button>`).join("")}</div>
+      <div class="exp-body">${body}</div>`;
+    this.els.expand.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((b) => b.addEventListener("click", () => {
+      this.expandView = b.dataset.view as typeof this.expandView;
+      this.expandKey = "";
+      this.renderExpand();
+    }));
     this.els.expand.querySelector("#expandBtn")!.addEventListener("click", () => this.app.prestige());
     this.els.expand.querySelectorAll<HTMLButtonElement>("[data-starup]").forEach((b) => b.addEventListener("click", () => this.app.buyStarUp(b.dataset.starup as StarUpId)));
     this.els.expand.querySelectorAll<HTMLButtonElement>("[data-spec]").forEach((b) => b.addEventListener("click", () => this.app.buySpec(b.dataset.spec as SpecId)));

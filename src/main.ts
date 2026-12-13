@@ -3,7 +3,7 @@ import "./main-screen.css";
 import platform from "virtual:platform";
 import { AudioEngine } from "./audio.ts";
 import {
-  MACHINE_MILESTONES, MATERIALS, PET_BY_ID, RARITY_ORDER, SPIN, SQUISHIES, SQUISHY_BY_ID, TUNING, WHEEL,
+  MACHINE_MILESTONES, MATERIALS, PET_BY_ID, RARITY_ORDER, SPIN, SQUISHIES, SQUISHY_BY_ID, TUNING, WHEEL, WHEEL_BIG,
   type MachineId, type PetId, type Rarity, type SquishyId, type UpgradeId, type WheelSlice,
 } from "./data.ts";
 import * as eco from "./economy.ts";
@@ -20,7 +20,7 @@ import { Screens } from "./screens.ts";
 import { newState, parseSave, serialize, type GameState } from "./state.ts";
 import { Ui, type App } from "./ui.ts";
 import type { AdHooks } from "./platform/types.ts";
-import { WheelView, hatchSequence, oddsList } from "./wheel.ts";
+import { WheelView, hatchSequence, oddsList, pityLine } from "./wheel.ts";
 
 const AUTOSAVE_SECS = 10;
 /** Every ad is optional and asked for by the player. After one, no ad option shows anywhere for this long. */
@@ -96,6 +96,7 @@ class Saver {
 }
 
 async function boot(): Promise<void> {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("pt")) (await import("./playtest.ts")).install();
   if (location.protocol === "file:") await loadFolderArt();
   await platform.init();
   platform.loadingStart();
@@ -138,12 +139,38 @@ async function boot(): Promise<void> {
   const device = platform.deviceType();
   const hasKeyboard = device ? device === "desktop" : matchMedia("(pointer: fine)").matches;
 
+  // Onboarding is a finger on the toy, not a wall of text: tap, then hold and let go, then drag.
+  // It steps aside while the player is squeezing and comes back if they stop before learning the move.
+  const guideEl = $("guide");
+  const guideLabel = guideEl.querySelector("b")!;
+  const GUIDE: [string, string][] = [
+    ["tap", hasKeyboard ? "Tap! (or Space)" : "Tap!"],
+    ["hold", "Hold, then let go!"],
+    ["drag", "Drag to stretch!"],
+  ];
+  let gameReady = false;
+  let holdStepAt = 0;
+  const plateEl = $("plate");
+  const updateGuide = () => {
+    const step = GUIDE[state.hints];
+    const wait = state.hints === 0 && state.totalSqueezes === 0 ? 0 : 1.4;
+    // Players who never pause still get the hold lesson: after 6 s on that step it shows anyway
+    // (stepping aside only while a press is actually being held).
+    if (state.hints === 1 && !holdStepAt) holdStepAt = performance.now();
+    const pushHold = state.hints === 1 && performance.now() - holdStepAt > 6000 && game.holdingSecs < 0.25;
+    const show = !!step && gameReady && !document.querySelector("dialog[open]") && (game.idleSecs >= wait || pushHold);
+    if (show && !guideEl.classList.contains(step[0])) { guideEl.className = `guide ${step[0]}`; guideLabel.textContent = step[1]; }
+    if (guideEl.hidden === show) guideEl.hidden = !show;
+    if (show) {
+      // Short screens: if the label would sit on the nameplate, put it above the toy instead.
+      guideEl.classList.remove("up");
+      const a = guideLabel.getBoundingClientRect(), b = plateEl.getBoundingClientRect();
+      guideEl.classList.toggle("up", b.width > 0 && a.bottom > b.top && a.top < b.bottom && a.right > b.left && a.left < b.right);
+    }
+  };
   const showHint = () => {
-    hintEl.textContent = [
-      hasKeyboard ? "Tap the squishy! (Space works too)" : "Tap the squishy!",
-      "Hold until it shakes, then let go!",
-      "Now drag it to stretch!",
-    ][state.hints] ?? "";
+    hintEl.textContent = "";
+    if (gameReady) updateGuide();
   };
 
   const metric = (k: MetricKey) => prog.metric(state, k);
@@ -189,7 +216,7 @@ async function boot(): Promise<void> {
     squeezed: (kind) => {
       metric("firstSqueeze");
       if (kind === "drag") didDrag = true;
-      if (state.hints === 0 && kind === "tap" && ++taps >= 4) state.hints = 1;
+      if (state.hints === 0 && kind === "tap" && ++taps >= 3) state.hints = 1;
       else if (state.hints === 2 && didDrag) { state.hints = 3; saver.soon(); }
       showHint();
     },
@@ -199,7 +226,7 @@ async function boot(): Promise<void> {
       giveSpin();
       state.hints = didDrag ? 3 : 2;
       showHint();
-      ui.toast(`Free spin earned! ${eco.TOASTIE_PERFECTS - 1} more perfects unlock Toastie`);
+      ui.toast("Free spin earned! Tap the gift to spin the wheel");
       ui.refresh();
       saver.soon();
     },
@@ -322,8 +349,15 @@ async function boot(): Promise<void> {
       metric("firstMachine");
       const crossed = MACHINE_MILESTONES.find((m) => before < m && state.machines[id] >= m);
       if (before === 0) game.installMachine(eco.machineById[id].name);
+      if (before === 0 && Object.values(state.machines).reduce((a, b) => a + b, 0) === n && state.expansions === 0) {
+        ui.toast(`Passive income! +${fmt(eco.perSecond(state, Date.now()))}/s, even while you're away`);
+      }
       else audio.buy();
-      if (crossed) game.say(`${eco.machineById[id].name} output doubled!`, "#bdf0da");
+      if (crossed) {
+        // A milestone is a moment, not a line of text: coins burst from the toy and a fanfare plays.
+        game.celebrate(`${crossed} ${eco.machineById[id].name}s: output ×2!`, "#bdf0da");
+        audio.fanfare();
+      }
       ui.refresh();
       saver.soon();
     },
@@ -336,7 +370,8 @@ async function boot(): Promise<void> {
       platform.celebrate();
       platform.reportProgress((state.owned.length / SQUISHIES.length) * 100);
       void saver.flush();
-      closeDialogs();
+      // A purchase closes the collection so the new toy is seen. An earned unlock waits its turn (ui.message queues).
+      if (!earned) closeDialogs();
       trialUntil = 0;
       audio.fanfare();
       await game.equip(id);
@@ -376,8 +411,8 @@ async function boot(): Promise<void> {
       const headLine = eco.baseProduction(head) > 0 ? `<li>Head start: the new run begins with machines making ${fmt(eco.baseProduction(head))}/s</li>` : "";
       const ok = await ui.message({
         title: "Expand your factory?",
-        body: `<p>You will earn</p><strong>★ ${fmt(gain)} Squish Stars</strong><p>+${fmt(gain * TUNING.starBonus * 100)}% income forever, plus stars to spend on specializations.</p>
-          <ul><li>Keep: squishies, pets, mastery, stars, star upgrades, lab</li><li>Reset: coins, upgrades, machines</li><li>Bonus: 1 free spin</li>${headLine}
+        body: `<p>You will earn</p><strong><img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> ${fmt(gain)} Squish Gems</strong><p>+${fmt(gain * TUNING.starBonus * 100)}% income forever, plus gems to spend on specializations.</p>
+          <ul><li>Keep: squishies, pets, mastery, gems, gem upgrades, lab</li><li>Reset: coins, upgrades, machines</li><li>Bonus: 1 free spin</li>${headLine}
           ${!moving && unlock && unlock.ready && unlock.at === state.expansions + 1 ? `<li>Unlocks: <b>${unlock.name}</b> (${unlock.text})</li>` : ""}
           ${moving ? `<li>Next chapter: <b>${nextCh.name}</b> (${nextCh.unlocks.join(", ")})</li>` : ""}${state.expansions === 0 ? "<li>New: golden coins drift by. Tap them!</li>" : ""}</ul>`,
         actions: [{ id: "no", label: "Not yet", cls: "alt" }, { id: "yes", label: "Expand!" }],
@@ -396,8 +431,8 @@ async function boot(): Promise<void> {
       ui.refresh();
       await ui.message({
         title: moving ? `Welcome to the ${CHAPTERS[eco.chapterOf(state)].name}!` : "Factory expanded!",
-        body: `<strong>★ ${fmt(state.stars)} stars</strong><p>All income is now +${fmt(state.stars * TUNING.starBonus * 100)}%.</p>
-          ${moving ? `<p>Unlocked: ${CHAPTERS[eco.chapterOf(state)].unlocks.join(" · ")}</p>` : ""}<p>Spend stars in the Expand tab.</p>`,
+        body: `<strong><img class="gem-i" src="assets/ui_gem.webp" alt="" width="20" height="20" /> ${fmt(state.stars)} gems</strong><p>All income is now +${fmt(state.stars * TUNING.starBonus * 100)}%.</p>
+          ${moving ? `<p>Unlocked: ${CHAPTERS[eco.chapterOf(state)].unlocks.join(" · ")}</p>` : ""}<p>Spend gems in the Expand tab.</p>`,
         actions: [{ id: "ok", label: "Back to squishing" }],
       });
     },
@@ -434,7 +469,7 @@ async function boot(): Promise<void> {
     },
     openWheel() {
       closeDialogs();
-      if (!wheelBusy) { wheel.reset(); wheelResult.innerHTML = "<small>The number on each slice is its real chance.</small>"; wheelResult.classList.remove("show"); }
+      if (!wheelBusy) { wheel.reset(); wheelResult.innerHTML = `<small>Slices show the normal odds. ${pityLine(state.wheelDry)}</small>`; wheelResult.classList.remove("show"); }
       renderWheelButtons();
       wheelDlg.showModal();
     },
@@ -479,7 +514,7 @@ async function boot(): Promise<void> {
     },
     resetSpecs() {
       prog.resetSpecs(state);
-      ui.toast("Specialization stars refunded. Star upgrades stay.");
+      ui.toast("Specialization gems refunded. Gem upgrades stay.");
       ui.refresh();
       saver.soon();
     },
@@ -744,7 +779,8 @@ async function boot(): Promise<void> {
     state.spins -= 1;
     state.spinsDone += 1;
     metric("firstSpin");
-    const slice = WHEEL[eco.rollWheel(Math.random)];
+    const slice = WHEEL[eco.rollWheel(Math.random, state.wheelDry)];
+    state.wheelDry = WHEEL_BIG.includes(slice.id) ? 0 : state.wheelDry + 1;
     wheelResult.classList.remove("show");
     wheelResult.textContent = "";
     void saver.flush(); // the spin is spent; save before the result so reloading can't re-roll
@@ -812,8 +848,8 @@ async function boot(): Promise<void> {
         await openEgg(p.minRarity);
         return "You hatched a pet!";
       case "shard":
-        await addShards(1);
-        return `Pet shard! ${state.eggShards}/${SPIN.shardsPerEgg}`;
+        await addShards(p.count);
+        return `${p.count} pet shards! ${state.eggShards}/${SPIN.shardsPerEgg}`;
       case "variantToken": {
         const v = prog.grantVariantToken(state, Math.random);
         if (!v) return applyPrize(WHEEL.find((w) => w.id === "jackpot")!);
@@ -931,7 +967,7 @@ async function boot(): Promise<void> {
     closeDialogs();
     const choice = await ui.message({
       title: "Reset all progress?",
-      body: "<p>This erases your coins, squishies, pets, stars, medals, lab mods and spins and starts over from Mochi Bunny. Your sound settings stay. <b>This can't be undone.</b></p>",
+      body: "<p>This erases your coins, squishies, pets, gems, medals, lab mods and spins and starts over from Mochi Bunny. Your sound settings stay. <b>This can't be undone.</b></p>",
       actions: [{ id: "no", label: "Keep my progress", cls: "alt" }, { id: "yes", label: "Reset everything", cls: "danger confirm" }],
     });
     if (choice !== "yes") return;
@@ -997,8 +1033,11 @@ async function boot(): Promise<void> {
     }
     for (const mod of prog.checkLabUnlocks(state)) {
       metric("firstLab");
-      ui.toast(`Lab mod unlocked by play: ${LAB_BY_ID[mod].name}! Try it in the Squishy Lab`);
-      audio.reveal(1);
+      // Only announce it once the Lab can be reached; before that it waits quietly in the Lab.
+      if (!$("hubBtn").classList.contains("later")) {
+        ui.toast(`Lab mod unlocked by play: ${LAB_BY_ID[mod].name}! Try it in the Squishy Lab`);
+        audio.reveal(1);
+      }
       saver.soon();
     }
     // Weekly goals measured as deltas of profile totals.
@@ -1095,8 +1134,20 @@ async function boot(): Promise<void> {
   warm.style.cssText = "display:block;visibility:hidden";
   void warm.offsetHeight;
   warm.style.cssText = "";
-  $("boot").remove();
+  const bootEl = $("boot");
+  bootEl.classList.add("out"); // fade, don't cut, into the toy
+  setTimeout(() => bootEl.remove(), 360);
+  // A click on the dimmed backdrop closes a dialog the same way Escape does (and is refused the same way).
+  document.addEventListener("click", (e) => {
+    const dlg = e.target;
+    if (!(dlg instanceof HTMLDialogElement) || !dlg.open) return;
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    if (dlg.dispatchEvent(new Event("cancel", { cancelable: true }))) dlg.close();
+  });
   game.start();
+  gameReady = true;
+  setInterval(updateGuide, 200);
   showHint();
   ui.refresh();
   platform.loadingStop();

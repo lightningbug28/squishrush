@@ -81,6 +81,9 @@ export interface GameHooks {
 const HOLD_AFTER = 0.18; // seconds before a press becomes a hold
 const DRAG_START = 0.1; // local units of movement before a press becomes a drag
 const TAP_MIN = 0.075;
+/** Taps per second that pay in full; rubber's signature is rapid tapping, so it allows more. */
+const TAP_PACE = 6;
+const TAP_PACE_RUBBER = 10;
 const STROKE_EVERY = 2.6; // seconds between visible machine strokes
 const reducedMotionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -394,10 +397,16 @@ export class Game {
     this.scene.layout({ x: r.left + cx, y: r.top + base + scale * (tall ? 0 : 0.03), w: innerWidth, h: tall ? Math.min(innerHeight, panelTop + 40) : innerHeight, tall });
 
     css.setProperty("--toy-left", `${cx + this.bbox.l * scale}px`);
+    // Where the onboarding finger points: the middle of the toy's face.
+    css.setProperty("--toy-x", `${cx}px`);
+    css.setProperty("--toy-top", `${r.top + cy + scale * this.bbox.t}px`);
+    css.setProperty("--toy-y", `${cy + scale * (this.bbox.t + (this.bbox.b - this.bbox.t) * 0.55)}px`);
     const left = cx + this.bbox.l * scale, right = cx + this.bbox.r * scale;
     // Pet stands at the toy's front-left corner; a themed prop on each side when there's room.
-    const petSize = Math.max(48, scale * 0.8);
-    const petX = Math.max(petSize * 0.5 + 4, left - petSize * 0.24);
+    // It may tuck slightly in front of the toy, but on narrow stages it shrinks rather than cover it.
+    let petSize = Math.max(48, scale * 0.8);
+    if (left - 4 < petSize * 0.9) petSize = Math.max(40, (left - 4) / 0.9);
+    const petX = Math.max(petSize * 0.5 + 4, left - petSize * 0.4);
     this.els.petWrap.style.width = `${petSize}px`;
     this.els.petWrap.style.translate = `${petX - petSize / 2}px ${base - petSize * 0.9}px`;
     const put = (el: HTMLElement, size: number, x: number, y: number) => {
@@ -443,7 +452,7 @@ export class Game {
     if (!this.state.settings.auto || this.time < this.nextAuto) return;
     this.nextAuto = this.time + 1.1;
     if (this.inspect || this.suppressCoins || this.pointers.size > 0) return;
-    this.sidePress(1, 0.6, 0.14, -0.1);
+    this.ambientPress(1, 0.6, 0.14, -0.1);
     this.reward("poke", 0.3, 0.3, 0.1, false);
   }
 
@@ -476,8 +485,12 @@ export class Game {
   /** Fixed spot above the head for milestone callouts. */
   get headSpot(): { x: number; y: number } {
     const p = this.toScreen(0, this.bbox.t);
-    return { x: p.x, y: Math.max(this.view.top + 40, p.y - 26) };
+    // Below the combo bar / hint (DOM, drawn over this canvas), so callouts are never hidden behind it.
+    const bar = this.stageTop.getBoundingClientRect();
+    const floor = bar.height > 0 ? bar.bottom - this.els.stage.getBoundingClientRect().top + 22 : this.view.top + 40;
+    return { x: p.x, y: Math.max(floor, p.y - 26) };
   }
+  private stageTop = document.querySelector<HTMLElement>(".stage-top")!;
 
   /** Spot beside the toy for the payout tally, clear of the face. */
   private get tallySpot(): { x: number; y: number } {
@@ -659,6 +672,7 @@ export class Game {
   private release(id: number, cancel: boolean): void {
     const info = this.pointers.get(id);
     if (!info) return;
+    this.lastInputAt = this.time; // a release is input too: the onboarding finger waits after it
     const held = this.time - info.downAt;
     if (info.mode === "hold") {
       this.audio.tensionStop();
@@ -699,6 +713,26 @@ export class Game {
     this.pointers.delete(id);
     if (this.pointers.size === 0) this.els.stage.classList.remove("pressing");
     if (!cancel && info.mode !== "tap") this.happyUntil = this.time + 0.5;
+  }
+
+  private tapTimes: number[] = [];
+  private paceHinted = false;
+  /**
+   * Mashing has diminishing returns: past TAP_PACE taps a second each tap pays less, so a
+   * well-timed hold-and-release always beats frantic tapping. Combo still builds normally.
+   */
+  private tapPace(): number {
+    const now = this.time;
+    this.tapTimes.push(now);
+    while (this.tapTimes.length && now - this.tapTimes[0] > 1) this.tapTimes.shift();
+    const rate = this.tapTimes.length;
+    const pace = MATERIALS[this.squishy.material].sig === "tap" ? TAP_PACE_RUBBER : TAP_PACE;
+    if (rate <= pace) return 1;
+    if (!this.paceHinted && rate >= pace + 3 && !this.suppressCoins && this.state.perfects > 0) {
+      this.paceHinted = true;
+      this.say("Mashing pays less. Hold and let go for big coins!", "#ffe08a", 2.6);
+    }
+    return pace / rate;
   }
 
   private bumpCombo(n: number): void {
@@ -743,7 +777,7 @@ export class Game {
         callout = { text: "Fully risen!", color: "#ffe9b0", size: 22 };
         this.fx.burst("spark", at.x, at.y, 6, 260, "#ffe9b0", 0.6, awayX);
       } else {
-        gain *= moves.tap;
+        gain *= moves.tap * this.tapPace();
       }
     } else if (kind === "poke") {
       gain *= moves.tap * 0.8;
@@ -762,9 +796,13 @@ export class Game {
         if (first) gain *= 10;
         const streakText = this.perfectStreak >= 3 ? ` ×${this.perfectStreak} streak` : "";
         callout = { text: first ? "FIRST PERFECT! ×10" : `Perfect!${streakText}`, color: "#ffd34d", size: first ? 32 : 28 };
-        this.body.freeze = 0.07; // hit-stop on the toy only; input keeps flowing
+        this.body.freeze = first ? 0.16 : 0.08; // hit-stop on the toy only; input keeps flowing
         this.audio.perfect();
-        this.kick(0.45);
+        this.kick(first ? 0.85 : 0.45);
+        if (first) {
+          this.fx.burst("coin", at.x, at.y, 18, 520, "#f2b542", 0.8, awayX);
+          this.audio.fanfare();
+        }
         this.fx.burst("spark", at.x, at.y, 12, 380, "#ffd34d", 0.4, awayX);
         this.fx.burst("coin", at.x, at.y, 5, 300, "#f2b542", 0.7, awayX);
         this.vibrate(25);
@@ -839,7 +877,8 @@ export class Game {
     this.lastTier = tier;
     this.coinCount++;
     if (!small || tierUp) this.audio.coin(this.frenzy ? 5 : tier);
-    if (callout) this.fx.callout(callout.text, head.x, head.y, callout.color, callout.size);
+    // In a challenge its own scoring talks; base-game callouts would contradict the challenge score.
+    if (callout && !this.suppressCoins) this.fx.callout(callout.text, head.x, head.y, callout.color, callout.size);
     if (kind !== "poke") {
       this.hooks.squeezed(kind === "perfect" || kind === "hold" ? "hold" : kind === "stretch" ? "drag" : "tap");
       this.hooks.gesture({ kind: event, x: at.x, y: at.y, endX: end?.x, endY: end?.y, amount, combo: this.combo });
@@ -876,7 +915,7 @@ export class Game {
     this.audio.frenzy = true;
     this.audio.fanfare();
     this.audio.setIntensity(1);
-    this.body.impulse(2.5);
+    if (!this.foam) this.body.impulse(2.5);
     const c = this.toScreen(0, 0);
     this.fx.callout("SQUISH FRENZY!", this.headSpot.x, this.headSpot.y, "#ffd34d", 34, 1.8);
     this.fx.burst("coin", c.x, c.y, 16, 520, "#f2b542");
@@ -940,6 +979,17 @@ export class Game {
   }
 
   /** Briefly press the toy from one side (machines, pets). */
+  /** Memory foam pays for a full rise, so nothing but the player may press it while it recovers. */
+  private get foam(): boolean {
+    return MATERIALS[this.squishy.material].moves.risen > 1;
+  }
+
+  /** A squeeze from something other than the player (machines, pets, auto). Skipped on memory foam. */
+  private ambientPress(side: -1 | 1, press: number, secs: number, y = 0.15): void {
+    if (this.foam) return;
+    this.sidePress(side, press, secs, y);
+  }
+
   private sidePress(side: -1 | 1, press: number, secs: number, y = 0.15): void {
     const id = this.nextSideId++;
     this.body.touches.set(id, { x: side * 0.55, y, press, dx: 0, dy: 0, weights: null });
@@ -948,8 +998,8 @@ export class Game {
 
   /** First purchase of a machine: an unmistakable squeeze on the toy. */
   installMachine(name: string): void {
-    this.sidePress(1, 0.95, 0.28);
-    this.body.impulse(1.5);
+    this.ambientPress(1, 0.95, 0.28);
+    if (!this.foam) this.body.impulse(1.5);
     this.audio.thunk();
     this.audio.buy();
     this.kick(0.3);
@@ -960,7 +1010,7 @@ export class Game {
   }
 
   private pokeFromPet(): void {
-    this.sidePress(-1, 0.55, 0.12, 0.35);
+    this.ambientPress(-1, 0.55, 0.12, 0.35);
     this.hopPet(true);
     this.reward("poke", 0.3, -0.5, 0.35, false);
   }
@@ -976,7 +1026,7 @@ export class Game {
         { duration: fast ? 220 : 380, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
       );
     }
-    this.sidePress(1, fast ? 0.5 : 0.35, 0.12);
+    this.ambientPress(1, fast ? 0.5 : 0.35, 0.12);
     this.audio.thunk();
     this.petReact("stroke");
     if (this.passiveSinceStroke >= 1) {
@@ -1113,7 +1163,8 @@ export class Game {
         const inWindow = info.fullAt > 0 && (practiceHold(this.state) || this.time - info.fullAt <= perfectWindow(this.state));
         this.audio.tensionSet(c, inWindow);
         // Ring sits above the finger so a thumb never covers it.
-        this.fx.ring(info.screenX, info.screenY - (id === -1 ? 0 : 64), c, inWindow);
+        const left = inWindow && !practiceHold(this.state) ? 1 - (this.time - info.fullAt) / perfectWindow(this.state) : inWindow ? 1 : 0;
+        this.fx.ring(info.screenX, info.screenY - (id === -1 ? 0 : 64), c, inWindow, left);
         // Tremble in the perfect window so "let go now" is visible on the toy itself.
         info.touch.x = inWindow ? info.startX + Math.sin(this.time * 70) * 0.02 : info.startX;
         info.holdTicks += dt * TUNING.holdComboPerSec;
@@ -1157,7 +1208,7 @@ export class Game {
     // Idle life: a small wiggle and a smile when the player has been still for a while.
     if (this.time - this.lastInputAt > 6 && this.time >= this.nextWiggle && this.body.touches.size === 0) {
       this.nextWiggle = this.time + 7 + Math.random() * 5;
-      this.body.impulse(0.6);
+      if (!this.foam) this.body.impulse(0.6);
       this.happyUntil = this.time + 0.5;
     }
     // Memory foam: show when a fully risen squeeze is available.
@@ -1166,6 +1217,18 @@ export class Game {
       this.wasRisen = risen;
       this.els.nameplate.classList.toggle("ready", risen);
     }
+  }
+
+  /** Seconds since the player last pressed the toy. */
+  get idleSecs(): number {
+    return this.pointers.size > 0 ? 0 : this.time - this.lastInputAt;
+  }
+
+  /** How long the current press has been held (0 when nothing is pressed). */
+  get holdingSecs(): number {
+    let most = 0;
+    for (const p of this.pointers.values()) most = Math.max(most, this.time - p.downAt);
+    return most;
   }
 
   /** True when a fully risen squeeze is available right now (Perfect Rise). */
@@ -1214,7 +1277,7 @@ export class Game {
 
   /** Celebrate a reward from outside the stage (wheel, pets). */
   celebrate(text: string, color = "#ffd34d"): void {
-    this.body.impulse(2);
+    if (!this.foam) this.body.impulse(2);
     this.happyUntil = this.time + 1.2;
     const c = this.toScreen(0, 0);
     this.fx.burst("coin", c.x, c.y, 12, 460, "#f2b542");

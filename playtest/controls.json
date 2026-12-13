@@ -1,0 +1,12 @@
+{
+  "move": null,
+  "click_to_move": false,
+  "camera": null,
+  "squeeze": {"mouse": "left", "on": "toy", "note": "tap = squeeze; hold until it shakes then let go = perfect release; drag = stretch"},
+  "keyboard": {"key": "Space", "also": "Enter", "note": "Space/Enter squeeze when the page has focus; hold and let go for a perfect release"},
+  "bump": {"button": "bumpBtn", "note": "same as touching the toy"},
+  "menu_back": "Escape",
+  "never": [],
+  "touch": true,
+  "gamepad": false
+}

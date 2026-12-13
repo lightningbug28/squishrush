@@ -9,14 +9,51 @@
     <style>
       /* Inline so the first frame paints before the bundle arrives. */
       html, body { margin: 0; height: 100%; background: #f6e8df; overflow: hidden; }
-      #boot { position: fixed; inset: 0; z-index: 100; background: #f6e8df; display: grid; place-items: center; font: 900 1.6rem "Nunito Variable", system-ui, sans-serif; color: #4a2340; }
-      #boot i { display: block; width: 3.5rem; height: 2.6rem; margin: 0 auto 0.6rem; border-radius: 50% 50% 45% 45%; background: #fbc4d8; border: 4px solid #4a1526; }
-      @media (prefers-reduced-motion: no-preference) { #boot i { animation: boot 0.9s ease-in-out infinite; } }
-      @keyframes boot { 50% { transform: scale(1.12, 0.86) translateY(4px); } }
+      #boot { position: fixed; inset: 0; z-index: 100; background: #f6e8df; display: grid; place-items: center; font: 900 1.6rem "Nunito Variable", system-ui, sans-serif; color: #4a2340; transition: opacity 0.35s ease-out; }
+      #boot.out { opacity: 0; pointer-events: none; }
+      #boot .bw { display: grid; justify-items: center; }
+      #boot .bt { position: relative; width: 104px; height: 92px; transform-origin: 50% 100%; }
+      #boot .bt i { position: absolute; display: block; }
+      #boot .bb { inset: 18px 0 0; border-radius: 50% 50% 44% 44% / 58% 58% 42% 42%; background: #fbc4d8; border: 4px solid #4a1526; }
+      #boot .be { top: -4px; width: 24px; height: 40px; border-radius: 50% 50% 40% 40%; background: #fbc4d8; border: 4px solid #4a1526; transform-origin: 50% 100%; }
+      #boot .be::after { content: ""; position: absolute; inset: 7px 6px 10px; border-radius: 50%; background: #f598b8; }
+      #boot .be.l { left: 22px; rotate: -12deg; } #boot .be.r { right: 22px; rotate: 12deg; }
+      #boot .ey { top: 50px; width: 9px; height: 11px; border-radius: 50%; background: #4a1526; transform-origin: 50% 50%; }
+      #boot .ey.l { left: 33px; } #boot .ey.r { right: 33px; }
+      #boot .bl { top: 62px; width: 14px; height: 7px; border-radius: 50%; background: #f2799c; opacity: 0.8; }
+      #boot .bl.l { left: 18px; } #boot .bl.r { right: 18px; }
+      #boot .mo { top: 60px; left: 46px; width: 12px; height: 7px; border: 3px solid #4a1526; border-top: 0; border-radius: 0 0 9px 9px; }
+      #boot .bs { width: 92px; height: 14px; margin-top: 4px; border-radius: 50%; background: #4a2340; opacity: 0.14; }
+      #boot .bn { margin-top: 14px; letter-spacing: 0.01em; }
+      #boot .bd { display: flex; gap: 7px; margin-top: 10px; }
+      #boot .bd i { width: 9px; height: 9px; border-radius: 50%; background: #e8a8c0; }
+      @media (prefers-reduced-motion: no-preference) {
+        #boot .bt { animation: b-hop 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+        #boot .be.l { animation: b-earl 1.15s ease-in-out infinite; } #boot .be.r { animation: b-earr 1.15s ease-in-out infinite; }
+        #boot .ey { animation: b-blink 3.45s infinite; }
+        #boot .bs { animation: b-shadow 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+        #boot .bd i { animation: b-dot 1.15s ease-in-out infinite; }
+        #boot .bd i:nth-child(2) { animation-delay: 0.15s; } #boot .bd i:nth-child(3) { animation-delay: 0.3s; }
+      }
+      /* Squash on landing, stretch on take-off, hang at the top: a soft toy, not a rubber ball. */
+      @keyframes b-hop {
+        0% { transform: translateY(0) scale(1.22, 0.78); }
+        14% { transform: translateY(0) scale(0.9, 1.12); }
+        42% { transform: translateY(-46px) scale(0.97, 1.04); }
+        58% { transform: translateY(-46px) scale(1.02, 0.98); }
+        84% { transform: translateY(0) scale(0.94, 1.08); }
+        92% { transform: translateY(0) scale(1.24, 0.76); }
+        100% { transform: translateY(0) scale(1.22, 0.78); }
+      }
+      @keyframes b-earl { 0%, 100% { rotate: -26deg; } 40% { rotate: -4deg; } 70% { rotate: -16deg; } }
+      @keyframes b-earr { 0%, 100% { rotate: 26deg; } 40% { rotate: 4deg; } 70% { rotate: 16deg; } }
+      @keyframes b-blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1.1 0.12; } }
+      @keyframes b-shadow { 0%, 14%, 84%, 100% { scale: 1.1 1; opacity: 0.18; } 42%, 58% { scale: 0.6 1; opacity: 0.08; } }
+      @keyframes b-dot { 0%, 100% { translate: 0 0; background: #e8a8c0; } 30% { translate: 0 -6px; background: #4a1526; } }
     </style>
   </head>
   <body>
-    <div id="boot" role="status" aria-live="polite"><div><i></i>Squishy Rush</div></div>
+    <div id="boot" role="status" aria-live="polite" aria-label="Loading Squishy Rush"><div class="bw" aria-hidden="true"><div class="bt"><i class="be l"></i><i class="be r"></i><i class="bb"></i><i class="bl l"></i><i class="bl r"></i><i class="ey l"></i><i class="ey r"></i><i class="mo"></i></div><div class="bs"></div><div class="bn">Squishy Rush</div><div class="bd"><i></i><i></i><i></i></div></div></div>
 
     <div id="scene" class="scene" aria-hidden="true"></div>
     <div id="app" class="app" hidden>
@@ -32,6 +69,11 @@
           <span id="petAcc" class="pet-acc" data-acc="none" aria-hidden="true"></span>
         </div>
         <canvas id="fx" aria-hidden="true"></canvas>
+        <div id="guide" class="guide" aria-hidden="true" hidden>
+          <svg class="guide-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" /><circle class="fill" cx="50" cy="50" r="40" pathLength="100" /></svg>
+          <svg class="guide-hand" viewBox="0 0 70 82"><path d="M20 12a7 7 0 0 1 14 0v24c0-5 10-5 10 0v2c0-5 10-5 10 0v3c0-5 9-5 9 0v19c0 11-8 18-19 18H36c-7 0-11-3-14-8L9 52c-3-4-1-9 3-10 3-1 6 0 8 3z" /><path class="nail" d="M23 11a4 4 0 0 1 8 0" /></svg>
+          <b class="guide-label"></b>
+        </div>
         <div class="stage-top">
           <div id="combo" class="combo" aria-hidden="true">
             <div class="combo-label"><span id="comboText">Combo</span><b id="comboMult"></b></div>
@@ -45,7 +87,7 @@
           <p id="modeSub" class="mode-sub"></p>
           <button id="modeSkip" class="chip mode-skip" type="button" hidden>Skip practice</button>
         </div>
-        <button id="plate" class="plate" type="button">
+        <button id="plate" class="plate" type="button" data-callout-avoid>
           <span class="plate-name"><b id="nameplate"></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg></span>
           <span id="signature" class="signature"></span>
         </button>
@@ -86,9 +128,9 @@
         </div>
       </header>
 
-      <button id="goal" class="goal" type="button" hidden>
+      <button id="goal" class="goal" type="button" data-callout-avoid hidden>
         <img id="goalArt" alt="" width="72" height="72" />
-        <span class="goal-text"><small>Next squishy</small><b id="goalName"></b><span class="goal-bar"><i id="goalFill"></i><em id="goalDesc"></em></span></span>
+        <span class="goal-text"><small id="goalKind">Next squishy</small><b id="goalName"></b><span class="goal-bar"><i id="goalFill"></i><em id="goalDesc"></em></span><span id="roster" class="roster" aria-hidden="true"></span></span>
         <svg class="goal-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l9 8-9 8"/></svg>
       </button>
 

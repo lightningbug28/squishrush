@@ -14,7 +14,7 @@ import {
   weeklyGoal,
 } from "./progress.ts";
 import type { GameState } from "./state.ts";
-import { bindTablist } from "./ui.ts";
+import { bindTablist, whenClear } from "./ui.ts";
 
 export interface ScreensApp {
   state: GameState;
@@ -322,7 +322,7 @@ export class Screens {
     // Primary button first.
     if (gold && r.kind === "signature") back.parentElement!.prepend(back);
     else back.parentElement!.append(back);
-    return new Promise((resolve) => {
+    return new Promise((resolve) => void whenClear().then(() => {
       let choice: "again" | "back" | "next" = "back";
       again.onclick = () => { choice = "again"; dlg.close(); };
       back.onclick = () => { choice = "back"; dlg.close(); };
@@ -331,7 +331,7 @@ export class Screens {
       dlg.showModal();
       // Enter / Space = the primary action.
       (!level.hidden ? level : gold && r.kind === "signature" ? back : again.hidden ? back : again).focus();
-    });
+    }));
   }
 
   // ---------- pick one of several options ----------

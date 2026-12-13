@@ -1,0 +1,17 @@
+{
+  "game": "Squishy Rush",
+  "adapter": "autoplaytest_game.adapter:GameAdapter",
+  "adapter_args": {"url": "http://127.0.0.1:8790", "game": "http://localhost:5176/"},
+  "brain": "autoplaytest_game.brain:GameBrain",
+  "axes": [0, 1],
+  "extent": 1000,
+  "end_when": {"inRun": false},
+  "progress": "owned",
+  "store": {"kind": "markdown", "dir": "playtest", "wikilinks": false},
+  "artifact_slug": null,
+  "personas": ["beginner", "explorer", "survivor", "risk_taker", "speedrunner", "adversarial", "chaos"],
+  "controls": "playtest/controls.json",
+  "shots_every": 30,
+  "settle": 0.05,
+  "rl": {"version_files": ["src/**/*.ts", "src/**/*.css"]}
+}

@@ -53,6 +53,9 @@ for (const platform of ["standalone", "crazygames", "youtube"]) {
   absRefs.length ? fail(`absolute paths in index.html: ${absRefs.join(", ")}`) : ok("relative paths only");
   if (/["'`]\/assets\//.test(js)) fail("absolute /assets/ reference in JS");
 
+  // Autoplaytest hooks are development-only.
+  /__playtest|playtestEvent/.test(js) ? fail("autoplaytest hooks in the build") : ok("no autoplaytest hooks");
+
   // SDK presence and order.
   const sdkUrl = { youtube: "https://www.youtube.com/game_api/v1", crazygames: "https://sdk.crazygames.com/crazygames-sdk-v3.js" }[platform];
   const moduleAt = html.search(/<script[^>]*\.\/assets\//);

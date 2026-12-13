@@ -228,7 +228,7 @@ export interface Chapter {
 
 export const CHAPTERS: readonly Chapter[] = [
   { name: "Bedroom Workshop", unlocks: ["Squeezing, machines and your starter collection"], wall: "#f6e8df", dot: "#efd9cd", shelf: "#e5c4a6", edge: "#d3ab89" },
-  { name: "Squishy Shop", unlocks: ["Candyland: 4 new squishies", "Squishy Lab", "Star specializations"], wall: "#e6f2ea", dot: "#d3e8da", shelf: "#e9cfae", edge: "#d1b08b" },
+  { name: "Squishy Shop", unlocks: ["Candyland: 4 new squishies", "Squishy Lab", "Gem specializations"], wall: "#e6f2ea", dot: "#d3e8da", shelf: "#e9cfae", edge: "#d1b08b" },
   { name: "Toy Factory", unlocks: ["Jelly Ocean: 4 new squishies", "Factory specializations", "Squish Expeditions"], wall: "#e6ebf3", dot: "#d4dcea", shelf: "#cfd6e0", edge: "#aeb8c6" },
   { name: "Mega Factory", unlocks: ["Fusion: a second squishy's ability", "Advanced material mods", "A free head start every run"], wall: "#f8e9d6", dot: "#f0d8ba", shelf: "#dcb894", edge: "#c09670" },
   { name: "Cosmic Factory", unlocks: ["Cosmic Squish: 4 new squishies", "Zero-G lab mod", "Endgame achievements"], wall: "#e9e4f6", dot: "#d8cfee", shelf: "#cbbfe3", edge: "#a99ccc" },
@@ -238,7 +238,7 @@ export const CHAPTERS: readonly Chapter[] = [
 
 /** What each Factory Expansion opens. `ready: false` entries are planned and shown as "coming soon". */
 export const EXPANSION_UNLOCKS: readonly { at: number; name: string; text: string; ready: boolean }[] = [
-  { at: 1, name: "Candyland and the full Lab", text: "4 candy squishies, the Sticky mod, every Lab mod and star upgrades", ready: true },
+  { at: 1, name: "Candyland and the full Lab", text: "4 candy squishies, the Sticky mod, every Lab mod and gem upgrades", ready: true },
   { at: 2, name: "Jelly Ocean and Expeditions", text: "4 ocean squishies, the Tidal mod and Squish Expeditions", ready: true },
   { at: 3, name: "Advanced material mods", text: "Heavy gel and Jelly wobble, Better mastery rewards, Fusion, and a free head start every run", ready: true },
   { at: 4, name: "Cosmic Squish", text: "4 cosmic squishies and the Zero-G mod", ready: true },

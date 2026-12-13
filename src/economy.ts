@@ -1,6 +1,6 @@
 // Pure economy math. No DOM, no time source: callers pass `now` (and `rand` for rolls).
 import {
-  COMBO_TIERS, EGG_PITY, FRENZY_AT, MACHINES, MACHINE_GROWTH, MACHINE_MILESTONES, MATERIALS, PETS, PET_BY_ID, PET_MAX_LEVEL,
+  COMBO_TIERS, EGG_PITY, FRENZY_AT, MACHINES, MACHINE_GROWTH, MACHINE_MILESTONES, MATERIALS, WHEEL_BIG, WHEEL_PITY, PETS, PET_BY_ID, PET_MAX_LEVEL,
   RARITIES, RARITY_ORDER, SPIN, SQUISHIES, SQUISHY_BY_ID, TUNING, UPGRADES, WHEEL, petScale,
   type Ability, type Machine, type MachineId, type PetId, type PetPower, type Rarity, type Squishy, type SquishyId,
   type Upgrade, type UpgradeId, type WheelSlice, type WorldId,
@@ -205,7 +205,7 @@ export const practiceHold = (s: GameState) => s.perfects === 0 && s.hints >= 1;
 export const TOASTIE_PERFECTS = 3;
 export const perfectMult = (s: GameState) => {
   const moth = petPower(s, "perfect");
-  return 3 * (moth ? moth.p.mult * moth.scale : 1) * (1 + 0.2 * s.spec.perfectPower);
+  return 6 * (moth ? moth.p.mult * moth.scale : 1) * (1 + 0.2 * s.spec.perfectPower);
 };
 /**
  * Signature Move upgrade: boosts only the equipped material's signature gesture, so the best
@@ -361,14 +361,20 @@ export class MeterPace {
   }
 }
 
-export function rollWheel(rand: () => number): number {
-  const total = WHEEL.reduce((a, w) => a + w.weight, 0);
+/**
+ * Picks a slice by its shown weight. With `dry` (spins since the last big prize) at WHEEL_PITY - 1,
+ * only the big slices can land, still in proportion to their own weights.
+ */
+export function rollWheel(rand: () => number, dry = 0): number {
+  const pity = dry >= WHEEL_PITY - 1;
+  const pool = WHEEL.map((w, i) => ({ w, i })).filter(({ w }) => !pity || WHEEL_BIG.includes(w.id));
+  const total = pool.reduce((a, { w }) => a + w.weight, 0);
   let r = rand() * total;
-  for (let i = 0; i < WHEEL.length; i++) {
-    r -= WHEEL[i].weight;
+  for (const { w, i } of pool) {
+    r -= w.weight;
     if (r < 0) return i;
   }
-  return WHEEL.length - 1;
+  return pool[pool.length - 1].i;
 }
 
 /** Start/end angle (degrees, clockwise from 12 o'clock) of each slice. */

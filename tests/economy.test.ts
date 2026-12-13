@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MACHINES, PET_BY_ID, PET_MAX_LEVEL, SQUISHIES, TUNING, WHEEL } from "../src/data.ts";
+import { MACHINES, PET_BY_ID, PET_MAX_LEVEL, SQUISHIES, TUNING, WHEEL, WHEEL_BIG, WHEEL_PITY } from "../src/data.ts";
 import {
   MeterPace, addSpins, bulkCost, buyMachine, chargeMeter, earn, hatchEgg, machineCost, maxAffordable, meterTarget, offlineEarnings, perSecond, prestige,
   rollWheel, sliceAngles, starsFromRun,
@@ -215,7 +215,20 @@ describe("pets, eggs and the wheel", () => {
 
   it("wheel odds are whole percentages", () => {
     expect(WHEEL.reduce((a, w) => a + w.weight, 0)).toBe(100);
-    expect(Object.fromEntries(WHEEL.map((w) => [w.id, w.weight]))).toEqual({ shard: 25, boost: 20, golden: 15, egg: 12, frenzy: 12, variant: 10, jackpot: 6 });
+    expect(Object.fromEntries(WHEEL.map((w) => [w.id, w.weight]))).toEqual({ coins: 22, boost: 18, golden: 15, shard: 15, frenzy: 10, egg: 9, variant: 6, jackpot: 5 });
+  });
+
+  it("a big prize lands at least once every WHEEL_PITY spins", () => {
+    let dry = 0;
+    let worst = 0;
+    let seed = 11;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let i = 0; i < 5_000; i++) {
+      const slice = WHEEL[rollWheel(rand, dry)];
+      dry = WHEEL_BIG.includes(slice.id) ? 0 : dry + 1;
+      worst = Math.max(worst, dry);
+    }
+    expect(worst).toBeLessThan(WHEEL_PITY);
   });
 
   it("loads a version-1 save without pets or spins", () => {

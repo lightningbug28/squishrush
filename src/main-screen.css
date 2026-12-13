@@ -180,13 +180,22 @@ body.frenzy .scene::after { opacity: 0.2; }
 }
 .goal > img { width: calc(86 * var(--u)); height: auto; }
 .goal-text { display: grid; gap: calc(3 * var(--u)); min-width: 0; line-height: 1.12; }
-.goal-text small { font-size: max(10.5px, calc(19 * var(--u))); font-weight: 800; color: var(--ink-soft); }
+.goal-text small { font-size: max(11px, calc(19 * var(--u))); font-weight: 800; color: var(--ink-soft); }
 .goal-text b { font-size: max(13px, calc(25 * var(--u))); font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal-bar { position: relative; height: max(15px, calc(27 * var(--u))); border-radius: 99px; background: var(--plum); overflow: hidden; }
 .goal-bar i { position: absolute; inset: 0; background: #3f9c3a; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.25s var(--ease-out); }
-.goal-bar em { position: absolute; inset: 0; display: grid; place-items: center; font: normal 900 max(10px, calc(19 * var(--u))) / 1 var(--font); color: #fff; white-space: nowrap; }
+.goal-bar em { position: absolute; inset: 0; display: grid; place-items: center; font: normal 900 max(11px, calc(19 * var(--u))) / 1 var(--font); color: #fff; white-space: nowrap; }
+.roster { display: flex; align-items: center; gap: calc(6 * var(--u)); min-width: 0; font-size: max(11px, calc(17 * var(--u))); font-weight: 800; color: var(--ink-soft); white-space: nowrap; overflow: hidden; }
+.roster b { font-weight: 900; color: var(--ink); }
+.roster > * { flex: none; }
+.roster span { margin-right: calc(4 * var(--u)); }
+/* Silhouettes of the toys still to collect: a curiosity gap, not a spoiler. */
+.roster img { width: max(18px, calc(34 * var(--u))); height: max(18px, calc(34 * var(--u))); object-fit: contain; filter: brightness(0) opacity(0.28); }
 .goal-go { width: calc(40 * var(--u)); fill: none; stroke: var(--sun-dark); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .goal.affordable { background: #ffe07e; }
+.goal.close .goal-text small { color: #b8560f; }
+@media (prefers-reduced-motion: no-preference) { .goal.close .goal-bar { animation: save-pulse 1.6s ease-in-out infinite; } }
+@keyframes save-pulse { 50% { box-shadow: 0 0 0 calc(3 * var(--u)) #f5b13a; } }
 @media (prefers-reduced-motion: no-preference) { .goal.affordable .goal-go { animation: go 1.1s ease-in-out infinite; } }
 @keyframes go { 50% { translate: 22% 0; } }
 
@@ -468,7 +477,7 @@ body.inspect .stage { grid-area: 1 / 1 / -1 / -1; }
 .item .progress { height: 5px; border-radius: 9px; background: var(--disabled); margin-top: 3px; overflow: hidden; }
 .item .progress i { display: block; height: 100%; background: #48b06a; transform-origin: 0 50%; }
 .item:has(.best) .cost { margin-top: 7px; }
-.item .best { position: absolute; top: -5px; right: 14px; padding: 1px 8px; border-radius: 99px; background: #2d8049; color: #fff; font-size: 10.5px; font-weight: 900; }
+.item .best { position: absolute; top: -5px; right: 14px; padding: 1px 8px; border-radius: 99px; background: #2d8049; color: #fff; font-size: 11.5px; font-weight: 900; }
 .item.bought { animation: bought 0.4s var(--ease-out); }
 @keyframes bought { 0% { background: #ffe9a8; scale: 0.975; } 60% { scale: 1.01; } }
 .expand { gap: 10px; }
@@ -504,7 +513,8 @@ body.inspect .stage { grid-area: 1 / 1 / -1 / -1; }
   .goal { justify-self: center; width: min(94vw, calc(420 * var(--p))); min-height: calc(48 * var(--p)); padding: calc(4 * var(--p)) calc(14 * var(--p)); margin: calc(4 * var(--p)) 0 0; border-radius: calc(18 * var(--p)); }
   .goal > img { width: calc(40 * var(--p)); }
   .goal-text { grid-template-columns: auto minmax(0, 1fr); column-gap: calc(6 * var(--p)); align-items: baseline; }
-  .goal-bar { grid-column: 1 / -1; }
+  .goal-bar, .roster { grid-column: 1 / -1; }
+  .roster img { width: 18px; height: 18px; }
   .goal-go { width: calc(22 * var(--p)); }
   /* Two menu buttons on each side of the toy's ears. */
   .rail { justify-self: stretch; display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: space-between; align-content: start; gap: calc(8 * var(--p)); padding: calc(10 * var(--p)) calc(10 * var(--p)) 0; }
@@ -612,3 +622,79 @@ body.inspect .stage { grid-area: 1 / 1 / -1 / -1; }
   .scene img { transition: none; }
 }
 @media (min-width: 1200px) { .actions-bar { --nudge: calc(12 * var(--u)); } }
+
+/* ---------- first-session guidance ---------- */
+/* Systems appear when they unlock; the space stays reserved so nothing jumps. */
+.later { visibility: hidden; pointer-events: none; }
+.revealed { animation: reveal 0.6s var(--ease-out); }
+@keyframes reveal { 0% { scale: 0.4; } 60% { scale: 1.15; } 100% { scale: 1; } }
+/* A pulsing ring and a label on the one thing to buy next. */
+.item.nudge:not(:disabled) { outline: 3px solid var(--accent); outline-offset: 2px; animation: nudge 1s ease-in-out infinite; }
+.item.nudge:not(:disabled)::before { content: "Buy!"; position: absolute; top: -9px; left: -2px; padding: 1px 8px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 900; z-index: 1; }
+[role="tab"].nudge { position: relative; animation: nudge 1s ease-in-out infinite; }
+[role="tab"].nudge::after { content: "!"; position: absolute; top: -6px; right: -4px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 900; }
+@keyframes nudge { 50% { scale: 1.03; } }
+@media (prefers-reduced-motion: reduce) { .revealed, .item.nudge, [role="tab"].nudge { animation: none; } }
+
+/* ---------- onboarding finger: shows tap, then hold-and-release, then drag, on the toy itself ---------- */
+.guide { position: absolute; left: var(--toy-x, 50%); top: var(--toy-y, 55%); z-index: 3; width: 0; height: 0; pointer-events: none; --hand: clamp(56px, calc(110 * var(--u)), 92px); }
+.guide[hidden] { display: none; }
+.guide-hand { position: absolute; left: calc(var(--hand) * -0.39); top: calc(var(--hand) * -0.06); width: var(--hand); overflow: visible; transform-origin: 39% 6%; }
+.guide-hand path { fill: #fff; stroke: var(--ink, #4a1526); stroke-width: 4; stroke-linejoin: round; }
+.guide-hand .nail { fill: none; stroke-width: 2.5; stroke-linecap: round; opacity: 0.5; }
+.guide-ring { position: absolute; left: calc(var(--hand) * -0.75); top: calc(var(--hand) * -0.75); width: calc(var(--hand) * 1.5); opacity: 0; overflow: visible; }
+.guide-ring circle { fill: none; stroke: rgba(75, 58, 70, 0.25); stroke-width: 9; }
+.guide-ring .fill { stroke: #fff; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.guide-label { position: absolute; left: 0; top: calc(var(--hand) * 1.12); translate: -50% 0; padding: 4px 12px; border-radius: 99px; background: #fffaf3; border: 2px solid var(--ink, #4a1526); font-weight: 900; font-size: max(13px, calc(21 * var(--u))); white-space: nowrap; color: var(--ink, #4a1526); }
+.guide.up .guide-label { top: calc(var(--hand) * -0.85); translate: -50% -100%; }
+.guide::before { content: ""; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; border: 4px solid #fff; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .guide { animation: guide-in 0.35s var(--ease-out, ease-out); }
+  .guide.tap .guide-hand { animation: g-tap 1s ease-in-out infinite; }
+  .guide.tap::before { animation: g-ripple 1s ease-out infinite; }
+  .guide.hold .guide-hand { animation: g-hold 2.6s ease-in-out infinite; }
+  .guide.hold .guide-ring { animation: g-ring 2.6s linear infinite; }
+  .guide.hold .guide-ring .fill { animation: g-fill 2.6s linear infinite; }
+  .guide.drag .guide-hand { animation: g-drag 2.2s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) { .guide.hold .guide-ring { opacity: 1; } .guide.hold .guide-ring .fill { stroke-dashoffset: 30; } }
+@keyframes guide-in { from { opacity: 0; scale: 0.8; } }
+@keyframes g-tap { 0%, 45%, 100% { transform: translateY(-16px); } 20% { transform: translateY(0) scale(0.9); } }
+@keyframes g-ripple { 0%, 18% { opacity: 0; scale: 0.4; } 22% { opacity: 0.9; scale: 0.5; } 60%, 100% { opacity: 0; scale: 1.5; } }
+@keyframes g-hold { 0%, 92%, 100% { transform: translateY(-16px); } 10%, 70% { transform: translateY(0) scale(0.92); } 72% { transform: translateY(0) scale(0.92) translateX(1px); } 80% { transform: translateY(-22px) rotate(-8deg); } }
+@keyframes g-ring { 0%, 8% { opacity: 0; } 12%, 76% { opacity: 1; } 84%, 100% { opacity: 0; scale: 1.25; } }
+@keyframes g-fill { 0%, 10% { stroke-dashoffset: 100; stroke: #fff; } 55% { stroke-dashoffset: 0; stroke: #fff; } 58%, 78% { stroke-dashoffset: 0; stroke: #ffc93c; stroke-width: 12; } 100% { stroke-dashoffset: 0; stroke: #ffc93c; } }
+@keyframes g-drag { 0%, 100% { transform: translate(0, -16px); opacity: 1; } 15% { transform: translate(0, 0) scale(0.92); } 55% { transform: translate(calc(var(--hand) * 1.2), 6px) scale(0.92); } 66% { transform: translate(calc(var(--hand) * 1.25), -18px); opacity: 1; } 85% { opacity: 0; transform: translate(calc(var(--hand) * 1.25), -18px); } 92% { opacity: 0; transform: translate(0, -16px); } }
+body:is(.challenge, .inspect, .event) .guide { display: none; }
+
+/* ---------- Expand tab: a hero card (gain, button, progress), then one section at a time ---------- */
+.tabs button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expand { gap: 10px; }
+.exp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 10px 12px; border-radius: 16px; background: #f3ecff; border: 2px solid #cdb8f0; box-shadow: inset 0 -3px 0 #e2d4fb; }
+.exp-gem { width: 48px; height: 48px; }
+.exp-gain { display: grid; line-height: 1.1; min-width: 0; }
+.exp-gain b { font-size: 1.35rem; font-weight: 900; color: #5b3a92; }
+.exp-gain small { font-weight: 800; color: var(--ink-soft); font-size: 0.78rem; }
+.exp-hero .btn { padding-inline: 18px; }
+.exp-hero .meter { grid-column: 1 / -1; height: 10px; }
+.exp-hero .meter i { background: #9a6be0; }
+.exp-next { grid-column: 1 / -1; text-align: center; font-weight: 800; color: var(--ink-soft); font-size: 0.78rem; }
+.exp-keep { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.exp-keep span { padding: 6px 8px; border-radius: 12px; font-size: 0.74rem; font-weight: 700; line-height: 1.2; color: var(--ink-soft); }
+.exp-keep b { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.exp-keep .keep { background: #e4f5ea; } .exp-keep .keep b { color: #2d8049; }
+.exp-keep .reset { background: #fbe7e4; } .exp-keep .reset b { color: #b1453a; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: #eadbd0; position: sticky; top: -1px; z-index: 1; }
+.seg button { flex: 1 1 0; min-width: 0; min-height: 36px; border: 0; border-radius: 99px; background: transparent; font: inherit; font-weight: 900; font-size: 0.8rem; color: #6f5060; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.seg button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 2px 0 #d8c4b6; }
+.exp-body { display: grid; gap: 6px; }
+.exp-wallet { margin: 0; text-align: center; font-weight: 800; font-size: 0.85rem; color: var(--ink-soft); }
+.exp-body .spec .btn { flex: none; white-space: nowrap; }
+@media (max-aspect-ratio: 11/10) {
+  /* The Expand tab gets more of the screen on phones: it's a menu you read, not a toy you squeeze. */
+  body:has(#tab-expand[aria-selected="true"]) .app { grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, clamp(280px, 50dvh, 520px)); }
+  .panel .tabs button { padding: 2px 4px; font-size: calc(14 * var(--p)); }
+  .exp-hero { padding: 8px 10px; }
+  .exp-gem { width: 40px; height: 40px; }
+}
+@media (max-aspect-ratio: 11/10) { body:has(#tab-expand[aria-selected="true"]) .guide { display: none; } }

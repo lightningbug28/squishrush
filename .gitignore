@@ -3,3 +3,12 @@ dist/
 *.log
 .DS_Store
 .claude/settings.local.json
+__pycache__/
+# Autoplaytest output: recordings and generated reports (hundreds of MB).
+playtest/runs/
+playtest/Reports/
+playtest/Bugs/
+playtest/Bug Index.md
+playtest/ALERTS.md
+playtest/store/
+playtest/knowledge/
